@@ -401,7 +401,7 @@ function renderGlance() {
     ["Luckiest", lucky.team, `#1 in the luck ranking: ${signed(lucky.record_luck)} wins vs. what their scores deserved`],
     ["Unluckiest", unlucky.team, `Last in the luck ranking: ${signed(unlucky.record_luck)} wins vs. what their scores deserved`],
     ["Hit hardest by injuries", hurt.team, `${Math.round(hurt.lost)} points lost to missed games`],
-    ["Best manager", bench.team, `Set the best lineups: scored ${(bench.efficiency * 100).toFixed(0)}% of their best possible points`],
+    ["Most efficient manager", bench.team, `Scored ${(bench.efficiency * 100).toFixed(0)}% of their best possible points`],
   ];
   for (const [k, id, d] of items) {
     const c = el("div", { class: "callout" });
