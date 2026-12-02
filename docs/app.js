@@ -396,12 +396,12 @@ function renderGlance() {
   const bench = by(data.efficiency.teams, "efficiency");
   const top = data.power[data.power.length - 1].teams[0];
   const items = [
-    ["The Favorite", fav.team, `Title favorite: ${fmtPct(fav.champ)} chance to win the championship`],
-    ["Heat Check", top.team, `Playing best right now: #1 in the power rankings`],
-    ["Horseshoe Award", lucky.team, `Luckiest team: ${signed(lucky.record_luck)} wins vs. what their scores deserved`],
-    ["Black Cat Award", unlucky.team, `Unluckiest team: ${signed(unlucky.record_luck)} wins vs. what their scores deserved`],
-    ["Walking Wounded", hurt.team, `Hit hardest by injuries: ${Math.round(hurt.lost)} points lost to missed games`],
-    ["Lineup Whisperer", bench.team, `Best at setting lineups: scored ${(bench.efficiency * 100).toFixed(0)}% of their best possible points`],
+    ["Title favorite", fav.team, `${fmtPct(fav.champ)} chance to win the championship`],
+    ["Playing best right now", top.team, `#1 in the power rankings`],
+    ["Luckiest", lucky.team, `#1 in the luck ranking: ${signed(lucky.record_luck)} wins vs. what their scores deserved`],
+    ["Unluckiest", unlucky.team, `Last in the luck ranking: ${signed(unlucky.record_luck)} wins vs. what their scores deserved`],
+    ["Hit hardest by injuries", hurt.team, `${Math.round(hurt.lost)} points lost to missed games`],
+    ["Best manager", bench.team, `Set the best lineups: scored ${(bench.efficiency * 100).toFixed(0)}% of their best possible points`],
   ];
   for (const [k, id, d] of items) {
     const c = el("div", { class: "callout" });
