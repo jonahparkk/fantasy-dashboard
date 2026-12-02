@@ -63,8 +63,8 @@ function legend(host, items) {
 }
 
 /** Table twin for a chart (every chart's values are reachable without hovering). */
-function table(host, cols, rows, { open = false, title = "Show table" } = {}) {
-  const wrap = open ? el("div", { class: "scroll" }) : el("details");
+function table(host, cols, rows, { open = false, title = "Show table", list = false } = {}) {
+  const wrap = open ? el("div", { class: "scroll" + (list ? " list" : "") }) : el("details");
   if (!open) wrap.append(el("summary", {}, title));
   const box = open ? wrap : el("div", { class: "scroll" });
   if (!open) wrap.append(box);
@@ -561,13 +561,13 @@ function renderLuck() {
 
   const luckWord = v => v >= 0.75 ? "Very lucky" : v >= 0.25 ? "Lucky" : v > -0.25 ? "About average" : v > -0.75 ? "Unlucky" : "Very unlucky";
   const ranked = [...L].sort((a, b) => b.luck_index - a.luck_index);
-  const lr = card(s, "Luck ranking", "Luckiest to unluckiest. Combines the two charts below: wins vs. what your scores deserved (counts 70%) and how badly opponents played against you (30%). 0 = average luck.");
+  const lr = card(s, "Luck ranking", `Luckiest to unluckiest. Combines three things below: wins vs. what your scores deserved (${data.model.luck_weights.record_luck * 100}%), opponents scoring below their average against you (${data.model.luck_weights.opp_luck * 100}%), and catching opponents shorthanded by byes and injuries (${data.model.luck_weights.short_luck * 100}%).`);
   hbars(lr.chart, ranked.map(t => ({ team: t.team, value: t.luck_index, label: luckWord(t.luck_index) })), {
     diverging: true, rowLabel: (r, i) => `${i + 1}. ${short(r.team, Math.floor(Math.min(170, lr.chart.clientWidth * 0.36) / 7) - 3)}`,
     tipRows: r => { const t = luckOf(r.team); return [{ label: "Luck score", value: signed(t.luck_index, 2) }, { label: "Wins vs. deserved", value: signed(t.record_luck) },
-      { label: "Opponents vs. their average", value: signed(t.opp_luck, 0) + " pts" }, { label: "Close games", value: `${t.close_w}-${t.close_l}` }]; } });
+      { label: "Opponents vs. their average", value: signed(t.opp_luck, 0) + " pts" }, { label: "Shorthanded edge", value: signed(t.short_luck, 0) + " pts" }, { label: "Close games", value: `${t.close_w}-${t.close_l}` }]; } });
   table(lr.chart, [{ label: "#", num: true, render: r => r.__rank }, { label: "Team", render: r => name(r.team) }, { label: "Luck score", num: true, render: r => signed(r.luck_index, 2) },
-    { label: "Wins vs. deserved", num: true, render: r => signed(r.record_luck) }, { label: "Opponent luck", num: true, render: r => signed(r.opp_luck, 0) + " pts" }],
+    { label: "Wins vs. deserved", num: true, render: r => signed(r.record_luck) }, { label: "Opponent luck", num: true, render: r => signed(r.opp_luck, 0) + " pts" }, { label: "Shorthanded edge", num: true, render: r => signed(r.short_luck, 0) + " pts" }],
     ranked.map((t, i) => ({ ...t, __team: t.team, __rank: i + 1 })));
   const d = card(s, "Wins vs. wins deserved", `"Deserved" wins: if you'd played all ${n} other teams every week, how often you'd have won, times games played. Teams above the gray dot have won more than their scores earned.`);
   legend(d.chart, [{ label: "Deserved wins", color: css("--dim") }, { label: "Actual wins", color: css("--s1") }]);
@@ -582,6 +582,14 @@ function renderLuck() {
       .map(w => ({ label: `Wk ${w.week}: opp. scored ${f1(w.opp_pts)} (avg ${f1(w.opp_usual)})`, value: signed(w.opp_luck, 0) })) });
   table(o.chart, [{ label: "Week", k: "week" }, { label: "Team", render: r => name(r.team) }, { label: "Opponent scored", num: true, render: r => f1(r.opp_pts) }, { label: "Opponent's average", num: true, render: r => f1(r.opp_usual) }, { label: "Difference", num: true, render: r => signed(r.opp_luck) }],
     data.luck.weekly.filter(r => !state.hl || r.team === state.hl).map(r => ({ ...r, __team: r.team })), { title: state.hl ? `Show every game for ${name(state.hl)}` : "Show every game" });
+
+  const sh = card(s, "Did you catch opponents shorthanded?", "Starter points your opponents were missing to byes and injuries in the games against you, minus what you were missing. Positive = you usually faced the more shorthanded team.");
+  hbars(sh.chart, [...L].sort((a, b) => b.short_luck - a.short_luck).map(t => ({ team: t.team, value: t.short_luck })), { diverging: true, fmt: v => signed(v, 0) + " pts",
+    tipRows: r => { const t = luckOf(r.team); return [{ label: "Opponents were missing", value: f1(t.opp_missing) + " pts" }, { label: "You were missing", value: f1(t.missing) + " pts" },
+      ...data.luck.weekly.filter(w => w.team === r.team && Math.abs(w.short_luck) >= 10).sort((a, b) => Math.abs(b.short_luck) - Math.abs(a.short_luck)).slice(0, 3)
+        .map(w => ({ label: `Wk ${w.week}: opp. missing ${f1(w.opp_missing)}, you ${f1(w.missing)}`, value: signed(w.short_luck, 0) }))]; } });
+  table(sh.chart, [{ label: "Week", k: "week" }, { label: "Team", render: r => name(r.team) }, { label: "Opponent missing", num: true, render: r => f1(r.opp_missing) }, { label: "From byes", num: true, render: r => f1(r.opp_missing_bye) }, { label: "You missing", num: true, render: r => f1(r.missing) }, { label: "Edge", num: true, render: r => signed(r.short_luck, 0) }],
+    data.luck.weekly.filter(r => (!state.hl || r.team === state.hl) && (r.opp_missing || r.missing)).map(r => ({ ...r, __team: r.team })), { title: state.hl ? `Show every game for ${name(state.hl)}` : "Show every game" });
 
   // Single games
   const G = data.games;
@@ -717,15 +725,16 @@ function renderDraft() {
   table(a.chart, [{ label: "Team", render: r => name(r.team) }, ...keys.map(k => ({ label: k, num: true, render: r => f1(r[k] || 0) }))], rows.map(r => ({ ...r, __team: r.team })));
 
   const valued = D.filter(p => p.finish_pos_rank);
-  const steals = [...valued].filter(p => p.round <= 12).sort((a, b) => b.value - a.value).slice(0, 8);
-  const busts = [...valued].filter(p => p.round <= 6).sort((a, b) => a.value - b.value).slice(0, 8);
+  const steals = [...valued].filter(p => p.value > 0).sort((a, b) => b.value - a.value).slice(0, 50).map((r, i) => ({ ...r, __rank: i + 1 }));
+  const busts = [...valued].filter(p => p.round <= 8 && p.value < 0).sort((a, b) => a.value - b.value).slice(0, 50).map((r, i) => ({ ...r, __rank: i + 1 }));
   const cols = [{ label: "Player", render: r => `${r.player}`, cls: "team" }, { label: "Drafted by", render: r => short(r.team, 18) }, { label: "Taken as", num: true, render: r => r.pos + r.drafted_pos_rank }, { label: "Ranks now", num: true, render: r => r.pos + r.finish_pos_rank }];
-  table(card(s, "Biggest draft steals", "“Taken as WR44” = the 44th receiver drafted. “Ranks now” = his rank at his position in season points. Picks from rounds 1–12.").chart, cols, steals.map(r => ({ ...r, __team: r.team })), { open: true });
-  table(card(s, "Biggest draft busts", "Early picks (rounds 1–6) who ranked furthest below where they were taken.").chart, cols, busts.map(r => ({ ...r, __team: r.team })), { open: true });
+  cols.unshift({ label: "#", num: true, render: r => r.__rank });
+  table(card(s, "Biggest draft steals", "“Taken as WR44” = the 44th receiver drafted. “Ranks now” = his rank at his position in season points. Scroll for more.").chart, cols, steals.map(r => ({ ...r, __team: r.team })), { open: true, list: true });
+  table(card(s, "Biggest draft busts", "Picks from rounds 1–8 who ranked furthest below where they were taken. Scroll for more.").chart, cols, busts.map(r => ({ ...r, __team: r.team })), { open: true, list: true });
 
-  const t = card(s, "Best pickups", "Most points scored as a starter by players added after the draft.");
-  table(t.chart, [{ label: "Player", render: r => `${r.player} (${r.pos})`, cls: "team" }, { label: "Team", render: r => short(r.team, 18) }, { label: "Added by", render: r => r.source === "Trade" ? "Trade" : "Waivers / FA" }, { label: "Points", num: true, render: r => f1(r.pts) }],
-    data.acquisitions.top.slice(0, 10).map(r => ({ ...r, __team: r.team })), { open: true });
+  const t = card(s, "Best pickups", "Most points scored as a starter by players added after the draft. Scroll for more.");
+  table(t.chart, [{ label: "#", num: true, render: r => r.__rank }, { label: "Player", render: r => `${r.player} (${r.pos})`, cls: "team" }, { label: "Team", render: r => short(r.team, 18) }, { label: "Added by", render: r => r.source === "Trade" ? "Trade" : "Waivers / FA" }, { label: "Points", num: true, render: r => f1(r.pts) }],
+    data.acquisitions.top.map((r, i) => ({ ...r, __team: r.team, __rank: i + 1 })), { open: true, list: true });
 }
 
 function renderMethod() {
@@ -739,6 +748,7 @@ function renderMethod() {
     ["Why ESPN's numbers differ", "ESPN runs its own simulation and doesn't publish how it works, so the two won't match exactly. Ours is built from the projected lineups and this league's points tiebreaker."],
     ["Power rankings", "Each ingredient is compared with the league average, weighted, and turned into a 0–100 rating where 50 is average. For recent scoring, each week counts half as much as one three weeks newer."],
     ["Injuries", "ESPN doesn't keep weekly injury reports, so a missed game means the player's NFL team played and he didn't. That also counts healthy scratches and suspensions. Players hurt during a game aren't counted."],
+    ["Byes and luck", "A starter-quality player whose NFL team had a bye is counted as missing, the same way as an injured one (his average minus his replacement's score). Byes don't count in the injury charts, but they do count in the shorthanded part of the luck ranking."],
     ["Trades", "A player who moves straight from one team's roster to another's between weeks counts as traded."],
   ];
   for (const [h, p] of parts) m.append(el("h3", {}, h), el("p", {}, p));

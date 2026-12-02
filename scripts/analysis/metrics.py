@@ -8,6 +8,7 @@ from .lineup import optimal, total
 CLOSE_GAME = 5.0
 POWER_WEIGHTS = {"form": 0.35, "allplay": 0.25, "record": 0.25, "outlook": 0.15}
 FORM_HALF_LIFE = 3.0  # a game this many weeks old counts half as much as last week's
+LUCK_WEIGHTS = {"record_luck": 0.6, "opp_luck": 0.2, "short_luck": 0.2}
 FORM_CAP_SD = 2.0  # single weeks above league average + this many SDs are capped for recent form
 
 
@@ -86,11 +87,20 @@ def power_rankings(lg: League, g: pd.DataFrame) -> list:
 # ---------- Luck ----------
 
 def luck(lg: League, g: pd.DataFrame) -> dict:
+    # Shorthanded luck: starter points your opponent was missing (byes + injuries) minus what you were missing
+    miss = missing_by_game(lg)[["team", "week", "missing", "missing_bye"]]
+    g = g.merge(miss, on=["team", "week"], how="left").merge(
+        miss.rename(columns={"team": "opp", "missing": "opp_missing", "missing_bye": "opp_missing_bye"}),
+        on=["opp", "week"], how="left").fillna({"missing": 0, "missing_bye": 0, "opp_missing": 0, "opp_missing_bye": 0})
+    g["short_luck"] = g.opp_missing - g.missing
     by = g.groupby("team")
     summary = pd.DataFrame({
         "wins": by.win.sum(),
         "xwins": by.allplay.sum(),
         "opp_luck": by.opp_luck.sum(),
+        "short_luck": by.short_luck.sum(),
+        "opp_missing": by.opp_missing.sum(),
+        "missing": by.missing.sum(),
         "allplay_pct": by.allplay.mean(),
         "win_pct": by.win.mean(),
     })
@@ -98,8 +108,9 @@ def luck(lg: League, g: pd.DataFrame) -> dict:
     close = g[g.margin.abs() < CLOSE_GAME]
     summary["close_w"] = close.groupby("team").win.sum().reindex(summary.index).fillna(0)
     summary["close_l"] = (close.groupby("team").win.count() - close.groupby("team").win.sum()).reindex(summary.index).fillna(0)
-    # Luck Index: record luck matters most (wins are what count), opponent luck adds context
-    summary["luck_index"] = 0.7 * _z(summary.record_luck) + 0.3 * _z(summary.opp_luck)
+    # Luck Index: record luck matters most (wins are what count); opponent off-weeks and opponents
+    # being shorthanded (byes + injuries) add context
+    summary["luck_index"] = sum(w * _z(summary[k]) for k, w in LUCK_WEIGHTS.items())
 
     cum = g.sort_values("week").assign(
         cum_opp_luck=lambda d: d.groupby("team").opp_luck.cumsum(),
@@ -109,6 +120,8 @@ def luck(lg: League, g: pd.DataFrame) -> dict:
         "teams": [{"team": int(t), **{k: round(float(v), 3) for k, v in r.items()}} for t, r in summary.iterrows()],
         "weekly": [{"team": int(r.team), "week": int(r.week), "opp_pts": round(r.opp_pts, 2),
                     "opp_usual": round(r.usual, 2), "opp_luck": round(r.opp_luck, 2),
+                    "missing": round(r.missing, 2), "opp_missing": round(r.opp_missing, 2),
+                    "opp_missing_bye": round(r.opp_missing_bye, 2), "short_luck": round(r.short_luck, 2),
                     "cum_opp_luck": round(r.cum_opp_luck, 2), "cum_record_luck": round(r.cum_record_luck, 3)}
                    for r in cum.itertuples()],
         "close_games": [{"team": int(r.team), "opp": int(r.opp), "week": int(r.week), "margin": round(r.margin, 2)}
@@ -156,24 +169,34 @@ def player_averages(lg: League) -> pd.Series:
     return pl.groupby("pid").actual.mean()
 
 
-def injuries(lg: League, g: pd.DataFrame) -> dict:
+def absences(lg: League) -> list:
+    """Every game a starter-quality player missed, from injury or his NFL team's bye.
+
+    A team's "healthy" lineup is its best lineup by each player's average in games he played. For each of
+    those players who didn't play, the cost is his average minus what his replacement scored (his full
+    average if the manager left him in the lineup).
+    """
     avg = player_averages(lg)
     pw = lg.pw[lg.pw.week <= lg.completed].copy()
     pw["avg"] = pw.pid.map(avg)
     pw = pw[pw.avg.notna()]
-    events, weekly = [], []
+    events = []
+
+    def kind(p, wk):
+        if p["played"] or not p["pro_team"]:
+            return None
+        return "injury" if (p["pro_team"], wk) in lg.pro_game_times else "bye"
+
     for (wk, t), grp in pw.groupby(["week", "team"]):
         roster = grp.to_dict("records")
         healthy = optimal(roster, lg.slot_counts, "avg")
-        missing = [p for _, p in healthy
-                   if (p["pro_team"], wk) in lg.pro_game_times and not p["played"]]
+        missing = [p for _, p in healthy if kind(p, wk)]
         if not missing:
             continue
         miss_ids = {p["pid"] for p in missing}
         healthy_ids = {p["pid"] for _, p in healthy}
         avail = optimal([p for p in roster if p["pid"] not in miss_ids], lg.slot_counts, "avg")
         repl = sorted([p for _, p in avail if p["pid"] not in healthy_ids], key=lambda p: -p["avg"])
-        lost_week = 0.0
         for m in sorted(missing, key=lambda p: -p["avg"]):
             started = m["slot"] not in (BENCH, IR)
             r = None
@@ -183,13 +206,31 @@ def injuries(lg: League, g: pd.DataFrame) -> dict:
                 if r:
                     repl.remove(r)
             lost = m["avg"] if r is None else max(0.0, m["avg"] - r["actual"])
-            lost_week += lost
-            events.append({"team": int(t), "week": int(wk), "player": m["name"], "pos": m["pos"],
+            events.append({"team": int(t), "week": int(wk), "player": m["name"], "pos": m["pos"], "kind": kind(m, wk),
                            "avg": round(m["avg"], 2), "started_anyway": started,
                            "replacement": r["name"] if r else None,
                            "replacement_pts": round(r["actual"], 2) if r else None, "lost": round(lost, 2)})
-        weekly.append({"team": int(t), "week": int(wk), "lost": round(lost_week, 2)})
+    return events
 
+
+def missing_by_game(lg: League) -> pd.DataFrame:
+    """Points missing (byes + injuries) per team per week."""
+    ev = pd.DataFrame(absences(lg))
+    if ev.empty:
+        return pd.DataFrame(columns=["team", "week", "missing", "missing_bye", "missing_inj"])
+    by = ev.groupby(["team", "week"])
+    return pd.DataFrame({
+        "missing": by.lost.sum(),
+        "missing_bye": ev[ev.kind == "bye"].groupby(["team", "week"]).lost.sum(),
+        "missing_inj": ev[ev.kind == "injury"].groupby(["team", "week"]).lost.sum(),
+    }).fillna(0).reset_index()
+
+
+def injuries(lg: League, g: pd.DataFrame) -> dict:
+    events = [e for e in absences(lg) if e["kind"] == "injury"]
+    weekly = (pd.DataFrame(events).groupby(["team", "week"]).lost.sum().round(2).reset_index().to_dict("records")
+              if events else [])
+    weekly = [{"team": int(w["team"]), "week": int(w["week"]), "lost": float(w["lost"])} for w in weekly]
     wk_df = pd.DataFrame(weekly) if weekly else pd.DataFrame(columns=["team", "week", "lost"])
     merged = g.merge(wk_df, on=["team", "week"], how="left").fillna({"lost": 0})
     flipped = merged[(merged.win == 0) & (merged.lost > -merged.margin)]
@@ -307,5 +348,5 @@ def acquisitions(lg: League) -> dict:
     return {
         "teams": [{"team": int(t), **{k: round(float(v), 1) for k, v in r.items()}} for t, r in by.iterrows()],
         "top": [{"team": int(r.team), "player": r.name, "pos": r.pos, "source": r.source,
-                 "pts": round(r.actual, 1)} for r in top.head(15).itertuples()],
+                 "pts": round(r.actual, 1)} for r in top.head(60).itertuples()],
     }

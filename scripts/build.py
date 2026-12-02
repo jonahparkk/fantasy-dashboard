@@ -109,7 +109,7 @@ def main() -> None:
         "draft": metrics.draft_value(lg),
         "acquisitions": metrics.acquisitions(lg),
         "model": {"sims": sim.N_SIMS, "proj_error_sd": {k: r(v, 2) for k, v in lg.proj_error_sd.items()},
-                  "power_weights": metrics.POWER_WEIGHTS, "form_cap": r(float(g.pts.mean() + metrics.FORM_CAP_SD * g.pts.std()), 0), "close_game": metrics.CLOSE_GAME},
+                  "power_weights": metrics.POWER_WEIGHTS, "luck_weights": metrics.LUCK_WEIGHTS, "form_cap": r(float(g.pts.mean() + metrics.FORM_CAP_SD * g.pts.std()), 0), "close_game": metrics.CLOSE_GAME},
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     if OUT.exists():  # skip rewriting when only the timestamp would change (avoids no-op commits)

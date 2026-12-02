@@ -97,6 +97,8 @@ td { padding: 7px 8px; border-bottom: 1px solid var(--grid); font-variant-numeri
 td.num, th.num { text-align: right; }
 tr.hl td { background: var(--wash); }
 .scroll { overflow-x: auto; }
+.scroll.list { max-height: 400px; overflow-y: auto; border-bottom: 1px solid var(--grid); }
+.scroll.list thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .team { font-weight: 550; }
 .why { color: var(--text-2); font-size: 12px; }
 .up { color: var(--good); } .down { color: var(--bad); }
