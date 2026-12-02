@@ -61,6 +61,8 @@ def power_rankings(lg: League, g: pd.DataFrame) -> list:
             "record": gw.groupby("team").win.mean(),
         })
         ol = outlook(lg, w + 1)
+        # What gets displayed: the real (uncapped) recent average
+        form_raw = (gw.pts * weight).groupby(gw.team).sum() / weight.groupby(gw.team).sum()
         comp["outlook"] = pd.Series(ol).reindex(comp.index) if ol else np.nan
         comp["outlook"] = comp.outlook.fillna(comp.outlook.mean() if comp.outlook.notna().any() else 0)
         z = comp.apply(_z)
@@ -75,7 +77,7 @@ def power_rankings(lg: League, g: pd.DataFrame) -> list:
             rows.append({
                 "team": int(t), "rank": int(rank[t]), "rating": round(float(rating[t]), 1),
                 "move": int(prev_rank[t] - rank[t]) if prev_rank is not None else 0,
-                "form": round(float(comp.form[t]), 1), "allplay": round(float(comp.allplay[t]), 3),
+                "form": round(float(form_raw[t]), 1), "form_capped": round(float(comp.form[t]), 1), "allplay": round(float(comp.allplay[t]), 3),
                 "record": round(float(comp.record[t]), 3), "outlook": round(float(comp.outlook[t]), 1),
                 "why": f"Strength: #{comp_rank[best]} in {labels[best]}. Weakness: #{comp_rank[worst]} in {labels[worst]}.",
             })
