@@ -335,8 +335,8 @@ function heatmap(host, rows, cols, { cell, color, text, tipRows, rowLabel = r =>
 }
 
 /** Dumbbell: two values per team on one axis. */
-function dumbbell(host, rows, { a, b, aColor, bColor, fmt = f1, domain, tipRows } = {}) {
-  const W = Math.max(300, host.clientWidth), rowH = 28, labelW = Math.min(170, W * 0.36), right = 24;
+function dumbbell(host, rows, { a, b, aColor, bColor, fmt = f1, domain, tipRows, end } = {}) {
+  const W = Math.max(300, host.clientWidth), rowH = 28, labelW = Math.min(170, W * 0.36), right = end ? 56 : 24;
   const H = rows.length * rowH + 30;
   const svg = svgIn(host, W, H);
   const x = d3.scaleLinear().domain(domain || d3.extent(rows.flatMap(r => [a(r), b(r)]))).nice().range([labelW + 10, W - right]);
@@ -350,6 +350,7 @@ function dumbbell(host, rows, { a, b, aColor, bColor, fmt = f1, domain, tipRows 
     for (const [fn, c] of [[a, aColor], [b, bColor]]) {
       svg.append("circle").attr("cx", x(fn(r))).attr("cy", y).attr("r", 5).attr("fill", c).attr("stroke", css("--surface")).attr("stroke-width", 2);
     }
+    if (end) svg.append("text").attr("class", "lbl").attr("x", x(Math.max(a(r), b(r))) + 10).attr("y", y + 4).text(end(r));
     svg.append("rect").attr("class", "hit").attr("x", 0).attr("y", y - rowH / 2).attr("width", W).attr("height", rowH)
       .on("pointermove", e => showTip(e, name(r.team), tipRows(r))).on("pointerleave", hideTip);
   });
@@ -358,12 +359,21 @@ function dumbbell(host, rows, { a, b, aColor, bColor, fmt = f1, domain, tipRows 
 // ---------- sections ----------
 const proj = id => data.projection.find(p => p.team === id);
 const luckOf = id => data.luck.teams.find(t => t.team === id);
+const ord = n => n + ([, "st", "nd", "rd"][(n % 100 >> 3 ^ 1) && n % 10] || "th");
+const plural = (n, w) => `${n} ${w}${Math.abs(n) === 1 ? "" : "s"}`;
+
+/** "What they need" text from the simulation scenarios. */
+function needText(p) {
+  if (p.playoff >= 1) return "Safe no matter what";
+  if (p.playoff <= 0) return "Can't make it";
+  return p.scenarios.filter(s => s.playoff != null && s.share >= 0.001).map(s => `${s.wins}-${s.losses}: ${fmtPct(s.playoff)}`).join(" · ");
+}
 
 function renderHeader() {
   $("#title").textContent = clean(data.league);
   $("#eyebrow").textContent = `${data.season} season · Fantasy football`;
   const upd = new Date(data.updated);
-  $("#meta").textContent = `Through week ${data.completed_week} · week ${data.current_week} ${data.matchups.length ? "in progress" : ""} · updated ${upd.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
+  $("#meta").textContent = `Results through week ${data.completed_week}${data.matchups.length ? ` · week ${data.current_week} up next` : ""} · updated ${upd.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
   const sel = $("#highlight");
   if (sel.options.length === 1) {
     [...ids].sort((a, b) => name(a).localeCompare(name(b))).forEach(id => sel.append(el("option", { value: id }, name(id))));
@@ -381,17 +391,17 @@ function renderGlance() {
   const box = el("div", { class: "callouts" });
   const by = (arr, k, dir = 1) => [...arr].sort((a, b) => dir * (b[k] - a[k]))[0];
   const fav = by(data.projection, "champ");
-  const lucky = by(data.luck.teams, "luck_index"), unlucky = by(data.luck.teams, "luck_index", -1);
+  const lucky = by(data.luck.teams, "record_luck"), unlucky = by(data.luck.teams, "record_luck", -1);
   const hurt = by(data.injuries.teams, "lost");
-  const mgr = by(data.efficiency.teams, "efficiency");
+  const bench = by(data.efficiency.teams, "efficiency");
   const top = data.power[data.power.length - 1].teams[0];
   const items = [
-    ["Title favorite", fav.team, `${fmtPct(fav.champ)} to win it all`],
-    ["#1 in power rankings", top.team, `Rating ${top.rating}`],
-    ["Luckiest", lucky.team, `${signed(lucky.record_luck)} wins vs. expected`],
-    ["Unluckiest", unlucky.team, `${signed(unlucky.record_luck)} wins vs. expected`],
-    ["Hit hardest by injuries", hurt.team, `${f1(hurt.lost)} points lost`],
-    ["Sharpest lineups", mgr.team, `${(mgr.efficiency * 100).toFixed(1)}% of max possible points`],
+    ["Title favorite", fav.team, `${fmtPct(fav.champ)} chance to win the championship`],
+    ["Playing best right now", top.team, `#1 in the power rankings`],
+    ["Luckiest", lucky.team, `${Math.abs(lucky.record_luck).toFixed(1)} more wins than their scores deserved`],
+    ["Unluckiest", unlucky.team, `${Math.abs(unlucky.record_luck).toFixed(1)} fewer wins than their scores deserved`],
+    ["Hit hardest by injuries", hurt.team, `${Math.round(hurt.lost)} points lost to missed games`],
+    ["Best at setting lineups", bench.team, `Scored ${(bench.efficiency * 100).toFixed(0)}% of their best possible points`],
   ];
   for (const [k, id, d] of items) {
     const c = el("div", { class: "callout" });
@@ -402,9 +412,9 @@ function renderGlance() {
 }
 
 function renderWeek() {
-  const s = section("week", `Week ${data.current_week}`, data.matchups.length
-    ? "Projected scores assume every manager starts their best possible lineup from ESPN projections; players whose games have kicked off are locked to their actual points."
-    : "No regular-season matchups in progress.");
+  const s = section("week", `Week ${data.current_week} matchups`, data.matchups.length
+    ? "Projected scores assume each team starts its best possible lineup (by ESPN projections). Once games kick off, actual points replace projections."
+    : "No regular-season games left.");
   if (!data.matchups.length) return;
   const box = el("div", { class: "matchups" });
   for (const m of data.matchups) {
@@ -413,8 +423,8 @@ function renderWeek() {
       const r = el("div", { class: "row" });
       const n = el("span", { class: "team" });
       const k = el("i", { style: `display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:8px;background:${css(col)}` });
-      n.append(k, document.createTextNode(name(id)));
-      r.append(n, el("span", { class: "p" }, `${f1(p)} proj`));
+      n.append(k, document.createTextNode(`${name(id)} (${rec(T[id])})`));
+      r.append(n, el("span", { class: "p" }, `${f1(p)} projected`));
       c.append(r);
     }
     const bar = el("div", { class: "bar", role: "img", "aria-label": `${name(m.home)} ${fmtPct(m.home_win)} to win, ${name(m.away)} ${fmtPct(1 - m.home_win)}` });
@@ -423,38 +433,40 @@ function renderWeek() {
     b.style.cssText = `flex:${1 - m.home_win};background:${css("--s2")}`;
     bar.append(a, b);
     const pc = el("div", { class: "pct" });
-    pc.append(el("span", {}, `${fmtPct(m.home_win)} win`), el("span", {}, `${fmtPct(1 - m.home_win)} win`));
+    pc.append(el("span", {}, `${fmtPct(m.home_win)} to win`), el("span", {}, `${fmtPct(1 - m.home_win)} to win`));
     c.append(bar, pc);
-    const stakes = [m.home, m.away].map(id => {
+    for (const id of [m.home, m.away]) {
       const p = proj(id);
-      if (p.if_win == null || Math.abs(p.if_win - p.if_loss) < 0.01) return null;
-      return `${short(id, 16)}: ${fmtPct(p.if_win)} playoff odds with a win, ${fmtPct(p.if_loss)} with a loss`;
-    }).filter(Boolean);
-    if (stakes.length) stakes.forEach(t => c.append(el("div", { class: "stakes" }, t)));
+      if (p.if_win == null || Math.abs(p.if_win - p.if_loss) < 0.01) continue;
+      c.append(el("div", { class: "stakes" }, `${name(id)} playoff chances: ${fmtPct(p.if_win)} with a win, ${fmtPct(p.if_loss)} with a loss`));
+    }
     box.append(c);
   }
   s.append(box);
 }
 
 function renderOdds() {
-  const s = section("odds", "Playoff odds",
-    `${data.playoff_teams} of ${ids.length} teams make the playoffs (top ${data.playoff_teams === 6 ? 2 : 0} get a bye). Each line is the team's playoff chance after that week, from ${data.model.sims.toLocaleString()} simulations of the rest of the season using only what was known at the time.`);
-  // Current odds table
-  const { chart } = card(s, "Current odds", "Playoffs, first-round bye, making the final, winning the title.", { wide: true });
-  const rows = [...data.projection].sort((a, b) => b.playoff - a.playoff || b.champ - a.champ).map(p => ({ ...p, __team: p.team }));
+  const s = section("odds", "Playoff chances",
+    `The top ${data.playoff_teams} teams make the playoffs${data.playoff_teams === 6 ? " and the top 2 get a first-round bye" : ""}. Ties in the standings go to the team with more total points. To get these numbers, the rest of the season and the playoffs are played out ${data.model.sims.toLocaleString()} times using each team's projected lineups; a team's playoff chance is how often it got in.`);
+  const { chart } = card(s, "Where everyone stands", "“What they need” shows a team's playoff chance for each possible record in its remaining games.", { wide: true });
+  const rows = [...data.projection].sort((a, b) => a.place - b.place).map(p => ({ ...p, __team: p.team }));
   const meter = v => { const w = el("span", { style: "white-space:nowrap" }); const m = el("span", { class: "meter" }); const b = el("b"); b.style.width = (v * 100) + "%"; m.append(b); w.append(m, document.createTextNode(fmtPct(v))); return w; };
+  const showEspn = rows.some(r => r.espn_playoff != null);
   table(chart, [
+    { label: "Now", num: true, render: r => ord(r.place) },
     { label: "Team", render: r => name(r.team), cls: "team" },
     { label: "Record", render: r => rec(T[r.team]) },
-    { label: "Playoffs", render: r => meter(r.playoff) },
+    { label: "Playoff chance", render: r => meter(r.playoff) },
+    ...(showEspn ? [{ label: "ESPN says", num: true, render: r => fmtPct(r.espn_playoff) }] : []),
+    { label: "What they need", render: r => el("span", { class: "why", style: "white-space:nowrap" }, needText(r)) },
     { label: "Bye", num: true, render: r => fmtPct(r.bye) },
-    { label: "Final", num: true, render: r => fmtPct(r.final) },
-    { label: "Title", render: r => meter(r.champ) },
-    { label: "Proj. wins", num: true, render: r => `${f1(r.wins_mean)} (${r.wins_p10}–${r.wins_p90})` },
+    { label: "Win title", render: r => meter(r.champ) },
   ], rows, { open: true });
+  if (showEspn) chart.closest(".card").append(el("p", { class: "sub", style: "margin-top:10px" },
+    "ESPN runs its own simulation and doesn't publish how. Ours uses each team's projected lineups and the points tiebreaker; see How this works at the bottom."));
 
-  // Small multiples of odds history
-  const sm = card(s, "Playoff odds by week", "One panel per team, ordered by current odds. Hover a panel for each week's numbers.", { wide: true });
+  // History, one panel per team
+  const sm = card(s, "How each team's playoff chances changed", "Each panel shows one team's playoff chance after every week of the season, in standings order. Hover for exact numbers.", { wide: true });
   const grid = el("div", { class: "multiples" });
   sm.chart.append(grid);
   const order = rows.map(r => r.team);
@@ -463,167 +475,152 @@ function renderOdds() {
     const i = ids.indexOf(id);
     const vals = data.odds_history.map(h => ({ x: h.week, y: h.playoff[i], c: h.champ[i] }));
     const panel = el("div", { class: "panel" + (isHl(id) ? " hl" : "") });
-    panel.append(el("div", { class: "pt" }, name(id)), el("div", { class: "pv" }, `${fmtPct(vals[vals.length - 1].y)} now`));
+    panel.append(el("div", { class: "pt" }, name(id)), el("div", { class: "pv" }, `${ord(proj(id).place)} place · ${fmtPct(vals[vals.length - 1].y)} now`));
     grid.append(panel);
-    const w = Math.max(140, panel.clientWidth - 8), h = 80, m = { t: 6, b: 16, l: 2, r: 6 };
+    const w = Math.max(140, panel.clientWidth - 8), h = 92, m = { t: 6, b: 16, l: 30, r: 8 };
     const svg = svgIn(panel, w, h);
     const x = d3.scaleLinear().domain(d3.extent(weeks)).range([m.l, w - m.r]);
     const y = d3.scaleLinear().domain([0, 1]).range([h - m.b, m.t]);
-    [0, 0.5, 1].forEach(t => svg.append("line").attr("x1", m.l).attr("x2", w - m.r).attr("y1", y(t)).attr("y2", y(t)).attr("stroke", css("--grid")));
+    [0, 0.5, 1].forEach(t => {
+      svg.append("line").attr("x1", m.l).attr("x2", w - m.r).attr("y1", y(t)).attr("y2", y(t)).attr("stroke", css("--grid"));
+      svg.append("text").attr("class", "lbl").attr("x", m.l - 4).attr("y", y(t) + 4).attr("text-anchor", "end").attr("font-size", 10).text(t * 100 + "%");
+    });
     svg.append("path").attr("d", d3.area().x(v => x(v.x)).y0(y(0)).y1(v => y(v.y)).curve(d3.curveMonotoneX)(vals)).attr("fill", css("--wash"));
     svg.append("path").attr("d", d3.line().x(v => x(v.x)).y(v => y(v.y)).curve(d3.curveMonotoneX)(vals)).attr("fill", "none").attr("stroke", css("--s1")).attr("stroke-width", 2);
     const last = vals[vals.length - 1];
     svg.append("circle").attr("cx", x(last.x)).attr("cy", y(last.y)).attr("r", 4).attr("fill", css("--s1")).attr("stroke", css("--surface")).attr("stroke-width", 2);
-    svg.append("text").attr("class", "lbl").attr("x", m.l).attr("y", h - 2).text(`Wk ${weeks[0]}`);
-    svg.append("text").attr("class", "lbl").attr("x", w - m.r).attr("y", h - 2).attr("text-anchor", "end").text(`Wk ${last.x}`);
+    svg.append("text").attr("class", "lbl").attr("x", m.l).attr("y", h - 2).attr("font-size", 10).text(`Wk ${weeks[0]}`);
+    svg.append("text").attr("class", "lbl").attr("x", w - m.r).attr("y", h - 2).attr("text-anchor", "end").attr("font-size", 10).text(`Wk ${last.x}`);
     const cross = svg.append("line").attr("y1", m.t).attr("y2", h - m.b).attr("stroke", css("--axis")).style("display", "none");
     svg.append("rect").attr("class", "hit").attr("width", w).attr("height", h)
       .on("pointermove", e => {
         const [px] = d3.pointer(e);
         const v = vals.reduce((a, b) => Math.abs(x(b.x) - px) < Math.abs(x(a.x) - px) ? b : a);
         cross.attr("x1", x(v.x)).attr("x2", x(v.x)).style("display", null);
-        showTip(e, `${name(id)} · after week ${v.x}`, [{ label: "Playoffs", value: fmtPct(v.y), color: css("--s1") }, { label: "Title", value: fmtPct(v.c) }]);
+        showTip(e, `${name(id)} · after week ${v.x}`, [{ label: "Playoff chance", value: fmtPct(v.y), color: css("--s1") }, { label: "Title chance", value: fmtPct(v.c) }]);
       })
       .on("pointerleave", () => { cross.style("display", "none"); hideTip(); });
   }
   table(sm.chart, [{ label: "Team", render: r => name(r.team), cls: "team" }, ...weeks.map((w, j) => ({ label: `Wk ${w}`, num: true, render: r => fmtPct(r.vals[j]) }))],
     order.map(id => ({ team: id, __team: id, vals: data.odds_history.map(h => h.playoff[ids.indexOf(id)]) })));
 
-  // Leverage
   const lev = data.projection.filter(p => p.if_win != null && Math.abs(p.if_win - p.if_loss) >= 0.005)
     .map(p => ({ ...p, swing: p.if_win - p.if_loss })).sort((a, b) => b.swing - a.swing);
   if (lev.length) {
-    const c = card(s, `What week ${data.current_week} is worth`, "Playoff odds with a loss vs. with a win this week. Teams already clinched or eliminated aren't shown.");
+    const c = card(s, `How much week ${data.current_week} matters`, "Each team's playoff chance if it loses (red) vs. wins (blue) this week. The longer the line, the bigger the game. Teams already in or out aren't shown.");
     legend(c.chart, [{ label: "If they lose", color: css("--neg") }, { label: "If they win", color: css("--s1") }]);
     dumbbell(c.chart, lev, { a: r => r.if_loss, b: r => r.if_win, aColor: css("--neg"), bColor: css("--s1"), fmt: d3.format(".0%"), domain: [0, 1],
-      tipRows: r => [{ label: "With a win", value: fmtPct(r.if_win) }, { label: "With a loss", value: fmtPct(r.if_loss) }, { label: "Swing", value: `${Math.round(r.swing * 100)} pts` }] });
-    table(c.chart, [{ label: "Team", render: r => name(r.team) }, { label: "Win", num: true, render: r => fmtPct(r.if_win) }, { label: "Loss", num: true, render: r => fmtPct(r.if_loss) }, { label: "Swing", num: true, render: r => `${Math.round(r.swing * 100)}` }], lev.map(r => ({ ...r, __team: r.team })));
+      tipRows: r => [{ label: "With a win", value: fmtPct(r.if_win) }, { label: "With a loss", value: fmtPct(r.if_loss) }] });
   }
-}
 
-function renderFinish() {
-  const s = section("finish", "Projected finish", "Chance of finishing in each regular-season seed. The line marks the playoff cut.");
-  const { chart } = card(s, "Final seed probabilities", "Stronger color = more likely. Rows ordered by expected seed.", { wide: true });
   const exp = p => p.seed_dist.reduce((a, v, i) => a + v * (i + 1), 0);
-  const rows = [...data.projection].sort((a, b) => exp(a) - exp(b)).map(p => p.team);
+  const f = card(s, "Where each team will likely finish", `Chance (%) of ending the regular season in each spot. Spots 1–${data.playoff_teams} (left of the line) make the playoffs.`, { wide: !lev.length });
+  const frows = [...data.projection].sort((a, b) => exp(a) - exp(b)).map(p => p.team);
   const seeds = d3.range(1, ids.length + 1);
   const max = d3.max(data.projection.flatMap(p => p.seed_dist));
-  heatmap(chart, rows, seeds, {
+  heatmap(f.chart, frows, seeds, {
     cell: (r, c) => proj(r).seed_dist[c - 1],
     color: v => v < 0.005 ? css("--surface") : seqColor(Math.sqrt(v / max)),
     text: v => v >= 0.01 ? Math.round(v * 100) + "" : null,
-    colLabel: c => c, colTitle: "seed ", markCol: data.playoff_teams,
-    tipRows: (v, r) => [{ label: "Chance", value: fmtPct(v) }, { label: "Projected wins", value: f1(proj(r).wins_mean) }],
+    colLabel: c => ord(c), colTitle: "", markCol: data.playoff_teams, rowLabel: r => short(r, 16),
+    tipRows: (v, r, c) => [{ label: `Finishes ${ord(c)}`, value: fmtPct(v) }],
   });
-  table(chart, [{ label: "Team", render: r => name(r.team) }, { label: "Exp. seed", num: true, render: r => exp(proj(r.team)).toFixed(1) }, ...seeds.map(sd => ({ label: `#${sd}`, num: true, render: r => fmtPct(proj(r.team).seed_dist[sd - 1]) }))],
-    rows.map(id => ({ team: id, __team: id })));
+  table(f.chart, [{ label: "Team", render: r => name(r.team) }, ...seeds.map(sd => ({ label: ord(sd), num: true, render: r => fmtPct(proj(r.team).seed_dist[sd - 1]) }))],
+    frows.map(id => ({ team: id, __team: id })));
 }
 
 function renderPower() {
   const w = data.model.power_weights;
   const s = section("power", "Power rankings",
-    `How good each team is right now, with credit for what it has done so far: recent form ${w.form * 100}% (scoring with recent weeks weighted most), all-play record ${w.allplay * 100}%, actual record ${w.record * 100}%, roster outlook ${w.outlook * 100}% (ESPN projection of the best lineup next week).`);
+    `Who's playing best right now, with credit for results so far. This is not a prediction and doesn't use the simulations. The 0–100 rating blends: recent scoring ${w.form * 100}% (last few weeks count most; any single week counts as at most ${data.model.form_cap} points so one monster game can't dominate), all-play record ${w.allplay * 100}% (your record if you'd played every team every week, which removes schedule luck), actual record ${w.record * 100}%, and next week's projected lineup ${w.outlook * 100}% (catches injuries and trades). 50 = league average.`);
   const latest = data.power[data.power.length - 1];
-  const { chart } = card(s, `After week ${latest.week}`, null, { wide: true });
+  const { chart } = card(s, `After week ${latest.week}`, "Arrows show movement from the week before.", { wide: true });
   table(chart, [
     { label: "#", num: true, render: r => r.rank },
-    { label: "", render: r => { const sp = el("span", { class: r.move > 0 ? "up" : r.move < 0 ? "down" : "" }, r.move > 0 ? `▲${r.move}` : r.move < 0 ? `▼${-r.move}` : "–"); return sp; } },
+    { label: "", render: r => el("span", { class: r.move > 0 ? "up" : r.move < 0 ? "down" : "" }, r.move > 0 ? `▲${r.move}` : r.move < 0 ? `▼${-r.move}` : "–") },
     { label: "Team", render: r => { const d = el("div"); d.append(el("div", { class: "team" }, name(r.team)), el("div", { class: "why" }, r.why)); return d; } },
     { label: "Rating", num: true, render: r => f1(r.rating) },
     { label: "Record", num: true, render: r => rec(T[r.team]) },
-    { label: "Form", num: true, render: r => f1(r.form) },
-    { label: "All-play", num: true, render: r => fmtPct(r.allplay) },
-    { label: "Outlook", num: true, render: r => f1(r.outlook) },
+    { label: "Recent pts/wk", num: true, render: r => f1(r.form) },
+    { label: "All-play win %", num: true, render: r => fmtPct(r.allplay) },
+    { label: "Next wk proj.", num: true, render: r => f1(r.outlook) },
   ], latest.teams.map(r => ({ ...r, __team: r.team })), { open: true });
 
-  const b = card(s, "Rank by week", "Hover to follow a team; pick one in Highlight team to pin it.", { wide: true });
+  const b = card(s, "Power ranking by week", "Hover a line to follow a team, or pick one under Highlight your team.", { wide: true });
   const series = ids.map(id => ({ team: id, values: data.power.map(p => ({ x: p.week, y: p.teams.find(t => t.team === id).rank })) }));
-  teamLines(b.chart, series, { invert: true, yDomain: [1, ids.length], yFmt: d => "#" + d, endLabels: "all", yTicks: ids.length, valueLabel: "power rank", height: 340 });
+  teamLines(b.chart, series, { invert: true, yDomain: [1, ids.length], yFmt: d => "#" + d, endLabels: "all", yTicks: ids.length, valueLabel: "power ranking", height: 340 });
   table(b.chart, [{ label: "Team", render: r => name(r.team) }, ...data.power.map(p => ({ label: `Wk ${p.week}`, num: true, render: r => p.teams.find(t => t.team === r.team).rank }))],
     latest.teams.map(r => ({ team: r.team, __team: r.team })));
 }
 
 function renderLuck() {
   const s = section("luck", "Luck",
-    "Two kinds of luck. Record luck: actual wins minus the wins you'd expect from your weekly scores against the whole league (all-play). Opponent luck: how far below their usual average your opponents scored against you. The Luck Index blends the two (70% record luck).");
+    "Your scores are the part you control. Luck is everything else: who you happened to play and when.");
   const L = data.luck.teams;
-  const idx = card(s, "Luck Index", "Right = lucky, left = unlucky.");
-  hbars(idx.chart, [...L].sort((a, b) => b.luck_index - a.luck_index).map(t => ({ team: t.team, value: t.luck_index })), {
-    diverging: true, fmt: v => signed(v, 2), tipRows: r => { const t = luckOf(r.team); return [
-      { label: "Luck Index", value: signed(t.luck_index, 2) }, { label: "Wins vs. expected", value: signed(t.record_luck, 2) },
-      { label: "Opponent luck", value: signed(t.opp_luck) + " pts" }, { label: "Close games", value: `${t.close_w}-${t.close_l}` }]; } });
-  table(idx.chart, [{ label: "Team", render: r => name(r.team) }, { label: "Index", num: true, render: r => signed(r.luck_index, 2) }, { label: "Wins", num: true, k: "wins" }, { label: "Expected", num: true, render: r => f1(r.xwins) }, { label: "Opp. luck", num: true, render: r => signed(r.opp_luck) }],
-    [...L].sort((a, b) => b.luck_index - a.luck_index).map(t => ({ ...t, __team: t.team })));
+  const n = ids.length - 1;
 
-  const q = card(s, "Good or lucky?", "All-play win % (how good your scores were) vs. actual win %. Above the diagonal = winning more than your scores deserve.");
-  const extreme = new Set([...L].sort((a, b) => b.record_luck - a.record_luck).filter((_, i, a) => i < 2 || i >= a.length - 2).map(t => t.team));
-  scatter(q.chart, L, {
-    x: t => t.allplay_pct, y: t => t.win_pct, xLabel: "All-play win %", yLabel: "Actual win %", xFmt: d3.format(".0%"), yFmt: d3.format(".0%"), diag: true,
-    label: t => extreme.has(t.team),
-    tipRows: t => [{ label: "Record", value: rec(T[t.team]) },{ label: "Expected wins", value: f1(t.xwins) }, { label: "All-play", value: fmtPct(t.allplay_pct) }, { label: "Actual", value: fmtPct(t.win_pct) }],
-  });
-
-  const d = card(s, "Wins vs. expected wins", "Expected wins = all-play win % × games played.");
-  legend(d.chart, [{ label: "Expected", color: css("--dim") }, { label: "Actual", color: css("--s1") }]);
+  const d = card(s, "Wins vs. wins deserved", `"Deserved" wins: if you'd played all ${n} other teams every week, how often you'd have won, times games played. Teams above the gray dot have won more than their scores earned.`);
+  legend(d.chart, [{ label: "Deserved wins", color: css("--dim") }, { label: "Actual wins", color: css("--s1") }]);
   dumbbell(d.chart, [...L].sort((a, b) => b.record_luck - a.record_luck), { a: r => r.xwins, b: r => r.wins, aColor: css("--dim"), bColor: css("--s1"),
-    tipRows: r => [{ label: "Actual wins", value: r.wins }, { label: "Expected", value: f1(r.xwins) }, { label: "Difference", value: signed(r.record_luck, 2) }] });
+    end: r => signed(r.record_luck), tipRows: r => [{ label: "Actual wins", value: r.wins }, { label: "Deserved", value: f1(r.xwins) }, { label: "Difference", value: signed(r.record_luck) }] });
+  table(d.chart, [{ label: "Team", render: r => name(r.team) }, { label: "Wins", num: true, k: "wins" }, { label: "Deserved", num: true, render: r => f1(r.xwins) }, { label: "Difference", num: true, render: r => signed(r.record_luck) }],
+    [...L].sort((a, b) => b.record_luck - a.record_luck).map(t => ({ ...t, __team: t.team })));
 
-  const o = card(s, "Opponent luck, cumulative", "Running total of points your opponents scored below (+) or above (−) their usual. Hover to follow a team.");
-  const weeks = [...new Set(data.luck.weekly.map(w => w.week))].sort((a, b) => a - b);
-  const series = ids.map(id => ({ team: id, values: weeks.map(w => { const r = data.luck.weekly.find(x => x.team === id && x.week === w); return { x: w, y: r ? r.cum_opp_luck : 0 }; }) }));
-  teamLines(o.chart, series, { yFmt: v => signed(v, 0), valueLabel: "opponent luck", endLabels: "hl" });
-  table(o.chart, [{ label: "Week", k: "week" }, { label: "Team", render: r => name(r.team) }, { label: "Opp. scored", num: true, render: r => f1(r.opp_pts) }, { label: "Opp. usual", num: true, render: r => f1(r.opp_usual) }, { label: "Luck", num: true, render: r => signed(r.opp_luck) }],
-    data.luck.weekly.filter(r => !state.hl || r.team === state.hl).map(r => ({ ...r, __team: r.team })), { title: state.hl ? `Show ${name(state.hl)}'s weeks` : "Show every game" });
+  const o = card(s, "Did opponents play badly against you?", "Season total of how far each team's opponents scored below (+, lucky) or above (−, unlucky) their own average in the game against them.");
+  hbars(o.chart, [...L].sort((a, b) => b.opp_luck - a.opp_luck).map(t => ({ team: t.team, value: t.opp_luck })), { diverging: true, fmt: v => signed(v, 0) + " pts",
+    tipRows: r => data.luck.weekly.filter(w => w.team === r.team).sort((a, b) => Math.abs(b.opp_luck) - Math.abs(a.opp_luck)).slice(0, 4)
+      .map(w => ({ label: `Wk ${w.week}: opp. scored ${f1(w.opp_pts)} (avg ${f1(w.opp_usual)})`, value: signed(w.opp_luck, 0) })) });
+  table(o.chart, [{ label: "Week", k: "week" }, { label: "Team", render: r => name(r.team) }, { label: "Opponent scored", num: true, render: r => f1(r.opp_pts) }, { label: "Opponent's average", num: true, render: r => f1(r.opp_usual) }, { label: "Difference", num: true, render: r => signed(r.opp_luck) }],
+    data.luck.weekly.filter(r => !state.hl || r.team === state.hl).map(r => ({ ...r, __team: r.team })), { title: state.hl ? `Show every game for ${name(state.hl)}` : "Show every game" });
 
-  const c = card(s, `Close games (under ${data.model.close_game} points)`, "Record in coin-flip games.");
+  // Single games
+  const G = data.games;
+  const beat = g => Math.round(g.allplay * n);
+  const badLoss = G.filter(g => g.win === 0).sort((a, b) => b.allplay - a.allplay || b.pts - a.pts).slice(0, 6);
+  const luckyWin = G.filter(g => g.win === 1).sort((a, b) => a.allplay - b.allplay || a.pts - b.pts).slice(0, 6);
+  const gcols = (what) => [{ label: "Week", num: true, k: "week" }, { label: "Team", render: r => name(r.team), cls: "team" }, { label: "Score", num: true, render: r => `${f1(r.pts)}–${f1(r.opp_pts)}` }, { label: "Opponent", render: r => short(r.opp, 18) },
+    { label: what, render: r => el("span", { class: "why" }, `Outscored ${beat(r)} of ${n} teams`) }];
+  table(card(s, "Toughest losses", "Lost with one of the highest scores of the week.").chart, gcols("That week"), badLoss.map(r => ({ ...r, __team: r.team })), { open: true });
+  table(card(s, "Luckiest wins", "Won with one of the lowest scores of the week.").chart, gcols("That week"), luckyWin.map(r => ({ ...r, __team: r.team })), { open: true });
+
+  const c = card(s, `Close games (decided by under ${data.model.close_game} points)`, "Record in near coin-flip games.");
   hbars(c.chart, [...L].filter(t => t.close_w + t.close_l > 0).sort((a, b) => (b.close_w - b.close_l) - (a.close_w - a.close_l))
     .map(t => ({ team: t.team, value: t.close_w - t.close_l, label: `${t.close_w}-${t.close_l}` })), {
-    diverging: true, tipRows: r => data.luck.close_games.filter(g => g.team === r.team).map(g => ({ label: `Wk ${g.week} vs ${short(g.opp, 14)}`, value: (g.margin > 0 ? "W " : "L ") + signed(g.margin) })) });
+    diverging: true, tipRows: r => data.luck.close_games.filter(g => g.team === r.team).map(g => ({ label: `Wk ${g.week} vs ${short(g.opp, 14)}`, value: (g.margin > 0 ? "Won by " : "Lost by ") + Math.abs(g.margin).toFixed(1) })) });
 }
 
 function renderSos() {
-  const s = section("sos", "Strength of schedule", "Opponent strength = the season scoring average of the opponents you've faced (or still face), compared with the league average.");
+  const s = section("sos", "Strength of schedule", "How good your opponents have been, measured by each opponent's season scoring average compared with the league average.");
   const S = data.sos.teams;
-  const p = card(s, "Schedule so far", "Points per game above (+, tougher) or below (−, easier) league average.");
+  const { teams, wins } = data.sos.swap;
+  const p = card(s, "Toughest schedules so far", "Average opponent strength in points per game above (+, tougher) or below (−, easier) the league average.");
+  legend(p.chart, [{ label: "Tougher", color: css("--neg") }, { label: "Easier", color: css("--s1") }]);
   hbars(p.chart, [...S].sort((a, b) => b.past - a.past).map(t => ({ team: t.team, value: t.past })), { diverging: true, fmt: v => signed(v),
     color: r => r.value >= 0 ? css("--neg") : css("--s1"),
-    tipRows: r => { const t = S.find(x => x.team === r.team); return [{ label: "Opponent strength", value: signed(t.past) }, { label: "Points against / game", value: f1(t.pa_avg) }]; } });
+    tipRows: r => { const t = S.find(x => x.team === r.team); return [{ label: "Opponents vs. average", value: signed(t.past) + " pts/game" }, { label: "Points scored against you / game", value: f1(t.pa_avg) }]; } });
   if (S.some(t => t.remaining != null)) {
-    const r = card(s, "Remaining schedule", "Same measure for the regular-season games left.");
+    const r = card(s, "Toughest remaining schedules", "Same measure for the regular-season games still to play.");
+    legend(r.chart, [{ label: "Tougher", color: css("--neg") }, { label: "Easier", color: css("--s1") }]);
     hbars(r.chart, S.filter(t => t.remaining != null).sort((a, b) => b.remaining - a.remaining).map(t => ({ team: t.team, value: t.remaining })), { diverging: true, fmt: v => signed(v),
       color: x => x.value >= 0 ? css("--neg") : css("--s1") });
   }
-  legend(p.chart, [{ label: "Tougher", color: css("--neg") }, { label: "Easier", color: css("--s1") }]);
-
-  const sw = card(s, "Schedule swap", "Each row's record if it had played the column team's schedule. Blue = more wins than it actually has, red = fewer. The diagonal is the real record.", { wide: true });
-  const { teams, wins } = data.sos.swap;
-  const actual = i => wins[i][i];
-  const maxDiff = d3.max(teams.flatMap((_, i) => wins[i].map(v => Math.abs(v - actual(i))))) || 1;
-  heatmap(sw.chart, teams, teams.map((_, j) => j), {
-    rowLabel: r => `${T[r].abbrev || ""} · ${short(r, 14)}`,
-    cell: (r, j) => wins[teams.indexOf(r)][j],
-    color: (v, r, j) => teams.indexOf(r) === j ? css("--grid") : divColor((v - actual(teams.indexOf(r))) / maxDiff),
-    text: v => String(v).replace(".5", "½"),
-    colLabel: j => (T[teams[j]].abbrev || short(teams[j], 4)),
-    tipRows: (v, r, j) => [{ label: `With ${short(teams[j], 18)}'s schedule`, value: `${v}-${(data.completed_week - v)}` }, { label: "Actual", value: rec(T[r]) }],
-  });
-  table(sw.chart, [{ label: "Team ↓ / schedule →", render: r => name(r.team) }, ...teams.map((t, j) => ({ label: T[t].abbrev || short(t, 4), num: true, render: r => wins[teams.indexOf(r.team)][j] }))],
-    teams.map(t => ({ team: t, __team: t })));
+  table(p.chart, [{ label: "Team ↓ with this schedule →", render: r => name(r.team) }, ...teams.map((t, j) => ({ label: short(t, 10), num: true, render: r => wins[teams.indexOf(r.team)][j] }))],
+    teams.map(t => ({ team: t, __team: t })), { title: "Show each team's record with every other team's schedule" });
 }
 
 function renderInjuries() {
   const s = section("injuries", "Injuries",
-    "Points lost when a player who'd normally start missed a game. A player's value is his average in games he actually played; what's lost is that average minus what his replacement scored (the full average if the manager started him anyway). Bye weeks don't count.");
+    "Points lost when a player good enough to start missed a game (bye weeks don't count). Each missed game costs the player's average in games he played, minus what his replacement scored. If the manager started him anyway, it costs his full average.");
   const I = data.injuries.teams;
-  const b = card(s, "Points lost to injury", "Season total.");
-  hbars(b.chart, [...I].sort((a, b) => b.lost - a.lost).map(t => ({ team: t.team, value: t.lost })), {
-    tipRows: r => { const t = I.find(x => x.team === r.team); return [{ label: "Points lost", value: f1(t.lost) }, { label: "Starter-games missed", value: t.games_missed },
-      { label: "Losses injuries flipped", value: t.flipped.length }, ...t.top_players.slice(0, 3).map(p => ({ label: `${p.player} (${p.weeks} wk)`, value: f1(p.lost) }))]; } });
-  table(b.chart, [{ label: "Team", render: r => name(r.team) }, { label: "Lost", num: true, render: r => f1(r.lost) }, { label: "Games missed", num: true, k: "games_missed" },
-    { label: "Flipped losses", num: true, render: r => r.flipped.length }, { label: "Biggest absence", render: r => r.top_players[0] ? `${r.top_players[0].player} (${f1(r.top_players[0].lost)})` : "–" }],
+  const b = card(s, "Points lost to injuries", "Season total. Hover for the players behind it.");
+  hbars(b.chart, [...I].sort((a, b) => b.lost - a.lost).map(t => ({ team: t.team, value: t.lost, label: `${Math.round(t.lost)} pts` })), {
+    tipRows: r => { const t = I.find(x => x.team === r.team); return [{ label: "Points lost", value: f1(t.lost) }, { label: "Starter games missed", value: t.games_missed },
+      ...t.top_players.slice(0, 3).map(p => ({ label: `${p.player} (${plural(p.weeks, "game")})`, value: f1(p.lost) }))]; } });
+  table(b.chart, [{ label: "Team", render: r => name(r.team) }, { label: "Points lost", num: true, render: r => f1(r.lost) }, { label: "Games missed", num: true, k: "games_missed" },
+    { label: "Losses it caused", num: true, render: r => r.flipped.length }, { label: "Biggest absence", render: r => r.top_players[0] ? `${r.top_players[0].player} (${f1(r.top_players[0].lost)})` : "–" }],
     [...I].sort((a, b) => b.lost - a.lost).map(t => ({ ...t, __team: t.team })));
 
-  const h = card(s, "When injuries hit", "Points lost each week.");
+  const h = card(s, "When injuries hit", "Points lost each week. Stronger color = more lost. Hover for who was out.");
   const weeks = d3.range(1, data.completed_week + 1);
   const lookup = new Map(data.injuries.weekly.map(w => [`${w.team}-${w.week}`, w.lost]));
   const rows = [...I].sort((a, b) => b.lost - a.lost).map(t => t.team);
@@ -631,80 +628,61 @@ function renderInjuries() {
   heatmap(h.chart, rows, weeks, {
     cell: (r, w) => lookup.get(`${r}-${w}`) ?? 0, color: v => v <= 0 ? css("--mid") : seqColor(0.15 + 0.85 * v / max),
     colTitle: "week ", tipRows: (v, r, w) => [{ label: "Points lost", value: f1(v) }, ...data.injuries.events.filter(e => e.team === r && e.week === w)
-      .map(e => ({ label: `${e.player}${e.started_anyway ? " (started)" : ""}`, value: f1(e.lost) }))],
+      .map(e => ({ label: `${e.player}${e.started_anyway ? " (left in lineup)" : ""}`, value: f1(e.lost) }))],
   });
 
   const flipped = I.flatMap(t => t.flipped.map(f => ({ ...f, team: t.team })));
-  const f = card(s, "Losses injuries flipped", "Games lost by less than the points lost to injury that week.");
+  const f = card(s, "Losses caused by injuries", "Games lost by fewer points than the team lost to injuries that week.");
   if (flipped.length) {
-    table(f.chart, [{ label: "Team", render: r => name(r.team), cls: "team" }, { label: "Week", num: true, k: "week" }, { label: "Opponent", render: r => name(r.opp) }, { label: "Lost by", num: true, render: r => f1(-r.margin) }, { label: "Injury pts lost", num: true, render: r => f1(r.lost) }],
+    table(f.chart, [{ label: "Team", render: r => name(r.team), cls: "team" }, { label: "Week", num: true, k: "week" }, { label: "Lost to", render: r => name(r.opp) }, { label: "Lost by", num: true, render: r => f1(-r.margin) }, { label: "Lost to injuries", num: true, render: r => f1(r.lost) }],
       flipped.sort((a, b) => a.week - b.week).map(r => ({ ...r, __team: r.team })), { open: true });
   } else f.chart.append(el("p", { class: "sub" }, "None so far."));
 
   const top = data.injuries.events.reduce((m, e) => { const k = `${e.team}|${e.player}`; const o = m.get(k) || { team: e.team, player: e.player, pos: e.pos, weeks: 0, lost: 0, avg: e.avg }; o.weeks++; o.lost += e.lost; m.set(k, o); return m; }, new Map());
-  const tp = card(s, "Costliest absences", "Players whose missed games cost their team the most.");
-  table(tp.chart, [{ label: "Player", render: r => `${r.player} (${r.pos})`, cls: "team" }, { label: "Team", render: r => short(r.team, 20) }, { label: "Avg", num: true, render: r => f1(r.avg) }, { label: "Missed", num: true, k: "weeks" }, { label: "Lost", num: true, render: r => f1(r.lost) }],
+  const tp = card(s, "Costliest absences", "The injured players who cost their teams the most points.");
+  table(tp.chart, [{ label: "Player", render: r => `${r.player} (${r.pos})`, cls: "team" }, { label: "Team", render: r => short(r.team, 20) }, { label: "His avg", num: true, render: r => f1(r.avg) }, { label: "Missed", num: true, render: r => plural(r.weeks, "game") }, { label: "Pts lost", num: true, render: r => f1(r.lost) }],
     [...top.values()].sort((a, b) => b.lost - a.lost).slice(0, 10).map(r => ({ ...r, __team: r.team })), { open: true });
 }
 
 function renderManagers() {
-  const s = section("managers", "Managers", "Efficiency compares the lineup each manager actually played with the best lineup they could have set in hindsight.");
+  const s = section("managers", "Managers", "How well each manager set their lineup, compared with the best lineup they could have started each week knowing the results.");
   const E = data.efficiency.teams;
-  const e = card(s, "Lineup efficiency", "Actual points as a share of the best possible lineup. Dot = efficiency.");
-  const rows = [...E].sort((a, b) => b.efficiency - a.efficiency);
-  dumbbell(e.chart, rows, { a: r => r.efficiency, b: r => r.efficiency, aColor: css("--s1"), bColor: css("--s1"), fmt: d3.format(".0%"),
-    domain: [Math.floor(d3.min(rows, r => r.efficiency) * 50) / 50 - 0.02, 1],
-    tipRows: r => [{ label: "Efficiency", value: (r.efficiency * 100).toFixed(1) + "%" }, { label: "Points left on bench", value: f1(r.left) }, { label: "Losses a better lineup would have won", value: r.blown_losses }] });
-  const left = card(s, "Points left on the bench", "Season total of best-possible minus actual. Label = losses the best lineup would have won.");
-  hbars(left.chart, [...E].sort((a, b) => b.left - a.left).map(t => ({ team: t.team, value: t.left, label: `${f1(t.left)} · ${t.blown_losses} L` })), {
-    color: () => css("--s2"), tipRows: r => { const t = E.find(x => x.team === r.team); return [{ label: "Points left", value: f1(t.left) }, { label: "Blown losses", value: t.blown_losses }]; } });
-  table(left.chart, [{ label: "Team", render: r => name(r.team) }, { label: "Efficiency", num: true, render: r => (r.efficiency * 100).toFixed(1) + "%" }, { label: "Left", num: true, render: r => f1(r.left) }, { label: "Blown losses", num: true, k: "blown_losses" }],
-    rows.map(t => ({ ...t, __team: t.team })));
+  const left = card(s, "Points left on the bench", "Season total of points the best possible lineup would have added. The label shows how many losses a better lineup would have turned into wins.");
+  hbars(left.chart, [...E].sort((a, b) => b.left - a.left).map(t => ({ team: t.team, value: t.left, label: `${Math.round(t.left)} pts · ${plural(t.blown_losses, "loss").replace("losss", "losses")}` })), {
+    color: () => css("--s2"), tipRows: r => { const t = E.find(x => x.team === r.team); return [{ label: "Points left on bench", value: f1(t.left) }, { label: "Share of best possible scored", value: (t.efficiency * 100).toFixed(1) + "%" }, { label: "Losses a better lineup would have won", value: t.blown_losses }]; } });
+  table(left.chart, [{ label: "Team", render: r => name(r.team) }, { label: "Pts left", num: true, render: r => f1(r.left) }, { label: "% of best possible", num: true, render: r => (r.efficiency * 100).toFixed(1) + "%" }, { label: "Losses it cost", num: true, k: "blown_losses" }],
+    [...E].sort((a, b) => b.left - a.left).map(t => ({ ...t, __team: t.team })));
 
   const C = data.consistency;
-  const c = card(s, "Consistency", "Average score vs. week-to-week swing (standard deviation). Lower = steadier.");
+  const c = card(s, "Steady or streaky?", "Each dot is a team: how much it scores on average (left to right) vs. how much its score swings from week to week (bottom to top). Lines mark the league middle.");
   const mx = d3.median(C, t => t.mean), my = d3.median(C, t => t.sd);
-  scatter(c.chart, C, { x: t => t.mean, y: t => t.sd, xLabel: "Points per game", yLabel: "Swing (std. dev.)", quadrants: [mx, my, ["Boom or bust", "Explosive", "Steady but low", "Steady and good"]],
-    label: t => t.mean === d3.max(C, x => x.mean) || t.sd === d3.max(C, x => x.sd) || t.sd === d3.min(C, x => x.sd),
-    tipRows: t => [{ label: "Average", value: f1(t.mean) }, { label: "Std. dev.", value: f1(t.sd) }, { label: "High", value: f1(t.high) }, { label: "Low", value: f1(t.low) }] });
+  scatter(c.chart, C, { x: t => t.mean, y: t => t.sd, xLabel: "Average points per week", yLabel: "Week-to-week swing (pts)", quadrants: [mx, my, ["Low and streaky", "High but streaky", "Low but steady", "High and steady"]],
+    label: () => true, height: 360,
+    tipRows: t => [{ label: "Average", value: f1(t.mean) }, { label: "Typical swing (std. dev.)", value: "±" + f1(t.sd) }, { label: "Best week", value: f1(t.high) }, { label: "Worst week", value: f1(t.low) }] });
 
-  const h = card(s, "Weekly scoring rank", "Where each team's score ranked that week. Stronger color = higher rank.", { wide: true });
+  const h = card(s, "Weekly scoring rank", "Where each team's score ranked that week (1 = highest score). Stronger color = higher rank.", { wide: true });
   const weeks = d3.range(1, data.completed_week + 1);
   const lk = new Map(data.heatmap.map(r => [`${r.team}-${r.week}`, r]));
   const order = [...ids].sort((a, b) => T[b].pf - T[a].pf);
   heatmap(h.chart, order, weeks, {
     cell: (r, w) => lk.get(`${r}-${w}`)?.rank, color: v => seqColor(1 - (v - 1) / (ids.length - 1)),
-    text: v => String(v), colTitle: "week ", tipRows: (v, r, w) => [{ label: "Rank", value: `#${v}` }, { label: "Points", value: f1(lk.get(`${r}-${w}`).pts) }],
+    text: v => String(v), colTitle: "week ", tipRows: (v, r, w) => [{ label: "Rank that week", value: `#${v}` }, { label: "Points", value: f1(lk.get(`${r}-${w}`).pts) }],
   });
   table(h.chart, [{ label: "Team", render: r => name(r.team) }, ...weeks.map(w => ({ label: `Wk ${w}`, num: true, render: r => f1(lk.get(`${r.team}-${w}`)?.pts) }))], order.map(t => ({ team: t, __team: t })));
 }
 
 function renderDraft() {
-  const s = section("draft", "Draft & moves", "Where each player was drafted at his position vs. where he ranks at his position in season points. Above the diagonal = outperformed his draft slot.");
-  const D = data.draft.filter(p => p.finish_pos_rank);
-  for (const pos of ["QB", "RB", "WR", "TE"]) {
-    const ps = D.filter(p => p.pos === pos);
-    if (!ps.length) continue;
-    const c = card(s, `${pos}s`, `${ps.length} drafted.`);
-    const v = [...ps].sort((a, b) => b.value - a.value);
-    const lab = new Set([...v.slice(0, 2), ...v.slice(-2)].map(p => p.pick));
-    scatter(c.chart, ps.map(p => ({ ...p, title: `${p.player} · ${name(p.team)}`, text: p.player.split(" ").filter(w => !/^(Jr\.?|Sr\.?|II|III|IV|V)$/.test(w)).slice(-1)[0], noTeamLabel: true })), {
-      x: p => p.drafted_pos_rank, y: p => p.finish_pos_rank, xLog: true, yLog: true, invertY: true, diag: true, height: 300,
-      xLabel: `Drafted (${pos}#)`, yLabel: `Finished (${pos}#)`, label: p => lab.has(p.pick) || (state.hl && p.team === state.hl && Math.abs(p.value) > 5),
-      tipRows: p => [{ label: "Pick", value: `#${p.pick} (round ${p.round})` }, { label: "Drafted", value: `${pos}${p.drafted_pos_rank}` }, { label: "Finished", value: `${pos}${p.finish_pos_rank}` }, { label: "Season points", value: f1(p.pts) }],
-    });
-  }
-  const steals = [...D].filter(p => p.round <= 12).sort((a, b) => b.value - a.value).slice(0, 8);
-  const busts = [...D].filter(p => p.round <= 6).sort((a, b) => a.value - b.value).slice(0, 8);
-  const cols = [{ label: "Player", render: r => `${r.player} (${r.pos})`, cls: "team" }, { label: "Team", render: r => short(r.team, 18) }, { label: "Pick", num: true, k: "pick" }, { label: "Drafted", num: true, render: r => r.pos + r.drafted_pos_rank }, { label: "Finished", num: true, render: r => r.pos + r.finish_pos_rank }];
-  table(card(s, "Biggest steals", "Rounds 1–12.").chart, cols, steals.map(r => ({ ...r, __team: r.team })), { open: true });
-  table(card(s, "Biggest busts", "Rounds 1–6.").chart, cols, busts.map(r => ({ ...r, __team: r.team })), { open: true });
+  const s = section("draft", "Draft & moves");
+  const D = data.draft;
+  const haul = ids.map(id => ({ team: id, value: d3.sum(D.filter(p => p.team === id), p => p.pts) })).sort((a, b) => b.value - a.value);
+  const h = card(s, "Best drafts", "Total season points scored by the players each team drafted, wherever they play now.");
+  hbars(h.chart, haul.map(r => ({ ...r, label: Math.round(r.value) + " pts" })), {
+    tipRows: r => D.filter(p => p.team === r.team).sort((a, b) => b.pts - a.pts).slice(0, 4).map(p => ({ label: `${p.player} (rd ${p.round})`, value: f1(p.pts) })) });
 
-  // Acquisitions: stacked bars
   const A = data.acquisitions.teams;
   const keys = ["Draft", "Trade", "Waiver/FA"], colors = { Draft: css("--s1"), Trade: css("--s2"), "Waiver/FA": css("--s3") };
-  const a = card(s, "Where the points came from", "Points scored by starters, split by how the team got each player. A player traded in counts as a trade from then on.", { wide: true });
-  legend(a.chart, keys.map(k => ({ label: k, color: colors[k] })));
+  const a = card(s, "Where each team's points came from", "Points scored by starters, split by how the team got each player.");
+  legend(a.chart, [{ label: "Drafted", color: colors.Draft }, { label: "Traded for", color: colors.Trade }, { label: "Waivers / free agents", color: colors["Waiver/FA"] }]);
   const W = Math.max(300, a.chart.clientWidth), rowH = 28, barH = 16, labelW = Math.min(170, W * 0.36);
   const rows = [...A].sort((x, y) => d3.sum(keys, k => y[k] || 0) - d3.sum(keys, k => x[k] || 0));
   const x = d3.scaleLinear().domain([0, d3.max(rows, r => d3.sum(keys, k => r[k] || 0))]).nice().range([labelW, W - 50]);
@@ -728,26 +706,34 @@ function renderDraft() {
   });
   table(a.chart, [{ label: "Team", render: r => name(r.team) }, ...keys.map(k => ({ label: k, num: true, render: r => f1(r[k] || 0) }))], rows.map(r => ({ ...r, __team: r.team })));
 
-  const t = card(s, "Best pickups", "Most starter points from players acquired after the draft.");
-  table(t.chart, [{ label: "Player", render: r => `${r.player} (${r.pos})`, cls: "team" }, { label: "Team", render: r => short(r.team, 18) }, { label: "How", k: "source" }, { label: "Points", num: true, render: r => f1(r.pts) }],
+  const valued = D.filter(p => p.finish_pos_rank);
+  const steals = [...valued].filter(p => p.round <= 12).sort((a, b) => b.value - a.value).slice(0, 8);
+  const busts = [...valued].filter(p => p.round <= 6).sort((a, b) => a.value - b.value).slice(0, 8);
+  const cols = [{ label: "Player", render: r => `${r.player}`, cls: "team" }, { label: "Drafted by", render: r => short(r.team, 18) }, { label: "Taken as", num: true, render: r => r.pos + r.drafted_pos_rank }, { label: "Ranks now", num: true, render: r => r.pos + r.finish_pos_rank }];
+  table(card(s, "Biggest draft steals", "“Taken as WR44” = the 44th receiver drafted. “Ranks now” = his rank at his position in season points. Picks from rounds 1–12.").chart, cols, steals.map(r => ({ ...r, __team: r.team })), { open: true });
+  table(card(s, "Biggest draft busts", "Early picks (rounds 1–6) who ranked furthest below where they were taken.").chart, cols, busts.map(r => ({ ...r, __team: r.team })), { open: true });
+
+  const t = card(s, "Best pickups", "Most points scored as a starter by players added after the draft.");
+  table(t.chart, [{ label: "Player", render: r => `${r.player} (${r.pos})`, cls: "team" }, { label: "Team", render: r => short(r.team, 18) }, { label: "Added by", render: r => r.source === "Trade" ? "Trade" : "Waivers / FA" }, { label: "Points", num: true, render: r => f1(r.pts) }],
     data.acquisitions.top.slice(0, 10).map(r => ({ ...r, __team: r.team })), { open: true });
 }
 
 function renderMethod() {
   const s = section("method", "How this works");
   const m = el("div", { class: "method" });
-  const sd = Object.entries(data.model.proj_error_sd).map(([k, v]) => `${k} ±${v}`).join(", ");
+  const sd = Object.entries(data.model.proj_error_sd).map(([k, v]) => `${k} ±${Math.round(v)}`).join(", ");
   const parts = [
-    ["Simulations", `Every number about the future comes from simulating the rest of the season and the playoff bracket ${data.model.sims.toLocaleString()} times. Games already played are never simulated; their real results count. Ties in the standings are broken by total points.`],
-    ["This week and beyond", `Each team is assumed to start its best possible lineup (by ESPN projection) from its current roster, skipping players who are out, on IR, or on bye. Each player's score is his projection plus random error sized by how far off ESPN's projections have been for his position in this league this season (${sd}). Players whose games have started are locked to their actual points in the slot their manager put them.`],
-    ["Odds history", "To show what the odds were after an earlier week, the model only uses scores through that week (later projections would leak information about injuries and trades). Each team's future scores are drawn from its average and spread so far, pulled toward the league average early in the season. The latest point uses the player-level model above."],
-    ["Power rankings", "Each component is converted to a z-score (how far above or below the league average), weighted, and mapped to a 0–100 rating. Recent form weights each past week by half every 3 weeks."],
-    ["Injuries", "ESPN doesn't keep injury reports by week, so a missed game is inferred: the player's NFL team played, but he has no game recorded. That also catches healthy scratches and suspensions. Players who got hurt mid-game aren't counted."],
-    ["Trades", "Inferred from roster history: a player who moves directly from one team to another between weeks was traded."],
+    ["Playoff and title chances", `Games already played count as they happened. The remaining regular-season games and the whole playoff bracket are played out ${data.model.sims.toLocaleString()} times. A team's playoff chance is the share of those runs where it finished in the top ${data.playoff_teams}. Ties in the standings go to the team with more total points, same as the league settings.`],
+    ["How a simulated game is scored", `Each team is assumed to start its best possible lineup from its current roster, by ESPN projections, skipping players who are out, on IR, or on bye. Each player scores his projection plus a random miss the size ESPN's projections have actually missed by in this league this season (${sd} points by position). Once a game kicks off, that player's real points are used.`],
+    ["The history charts", "To show what a team's chances were after an earlier week, only scores through that week are used, never information from later. Each team's future scores are drawn from its average and spread up to then, pulled toward the league average early in the season when there's little data."],
+    ["Why ESPN's numbers differ", "ESPN runs its own simulation and doesn't publish how it works, so the two won't match exactly. Ours is built from the projected lineups and this league's points tiebreaker."],
+    ["Power rankings", "Each ingredient is compared with the league average, weighted, and turned into a 0–100 rating where 50 is average. For recent scoring, each week counts half as much as one three weeks newer."],
+    ["Injuries", "ESPN doesn't keep weekly injury reports, so a missed game means the player's NFL team played and he didn't. That also counts healthy scratches and suspensions. Players hurt during a game aren't counted."],
+    ["Trades", "A player who moves straight from one team's roster to another's between weeks counts as traded."],
   ];
   for (const [h, p] of parts) m.append(el("h3", {}, h), el("p", {}, p));
   s.append(m);
-  $("#app").append(el("footer", {}, `Data from ESPN Fantasy · refreshed automatically by GitHub Actions · last build ${new Date(data.updated).toLocaleString()}`));
+  $("#app").append(el("footer", {}, `Data from ESPN Fantasy · updates automatically · last update ${new Date(data.updated).toLocaleString()}`));
 }
 
 // ---------- boot ----------
@@ -759,7 +745,6 @@ function render() {
   renderGlance();
   renderWeek();
   renderOdds();
-  renderFinish();
   renderPower();
   renderLuck();
   renderSos();

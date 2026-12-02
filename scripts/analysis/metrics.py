@@ -8,6 +8,7 @@ from .lineup import optimal, total
 CLOSE_GAME = 5.0
 POWER_WEIGHTS = {"form": 0.35, "allplay": 0.25, "record": 0.25, "outlook": 0.15}
 FORM_HALF_LIFE = 3.0  # a game this many weeks old counts half as much as last week's
+FORM_CAP_SD = 2.0  # single weeks above league average + this many SDs are capped for recent form
 
 
 def _z(s: pd.Series) -> pd.Series:
@@ -44,14 +45,17 @@ def outlook(lg: League, week: int) -> dict:
 
 def power_rankings(lg: League, g: pd.DataFrame) -> list:
     """Power ranking after each completed week."""
-    labels = {"form": "recent form", "allplay": "all-play record", "record": "actual record",
-              "outlook": "roster outlook"}
+    labels = {"form": "recent scoring", "allplay": "all-play record", "record": "actual record",
+              "outlook": "next week's projected lineup"}
     history, prev_rank = [], None
     for w in range(1, lg.completed + 1):
         gw = g[g.week <= w]
         weight = 0.5 ** ((w - gw.week) / FORM_HALF_LIFE)
+        # Cap any single week at league average + 2 SD so one monster game can't dominate recent form
+        cap = gw.pts.mean() + FORM_CAP_SD * gw.pts.std() if len(gw) > 1 else gw.pts.max()
+        pts = gw.pts.clip(upper=cap)
         comp = pd.DataFrame({
-            "form": (gw.pts * weight).groupby(gw.team).sum() / weight.groupby(gw.team).sum(),
+            "form": (pts * weight).groupby(gw.team).sum() / weight.groupby(gw.team).sum(),
             "allplay": gw.groupby("team").allplay.mean(),
             "record": gw.groupby("team").win.mean(),
         })
@@ -72,7 +76,7 @@ def power_rankings(lg: League, g: pd.DataFrame) -> list:
                 "move": int(prev_rank[t] - rank[t]) if prev_rank is not None else 0,
                 "form": round(float(comp.form[t]), 1), "allplay": round(float(comp.allplay[t]), 3),
                 "record": round(float(comp.record[t]), 3), "outlook": round(float(comp.outlook[t]), 1),
-                "why": f"Best: {labels[best]} (#{comp_rank[best]}). Weakest: {labels[worst]} (#{comp_rank[worst]}).",
+                "why": f"Strength: #{comp_rank[best]} in {labels[best]}. Weakness: #{comp_rank[worst]} in {labels[worst]}.",
             })
         history.append({"week": w, "teams": sorted(rows, key=lambda r: r["rank"])})
         prev_rank = rank

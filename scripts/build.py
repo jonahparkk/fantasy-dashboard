@@ -61,6 +61,12 @@ def main() -> None:
             matchups.append({"home": ids[h], "away": ids[a], "home_proj": r(mu[h], 1), "away_proj": r(mu[a], 1),
                              "home_win": r(p, 3)})
 
+    # Current standings place (wins, then points for) and ESPN's own playoff odds, for comparison
+    cur = g.groupby("team").agg(w=("win", "sum"), pf=("pts", "sum")).reindex(ids)
+    place = {t: i + 1 for i, t in enumerate(sorted(ids, key=lambda t: (-cur.w[t], -cur.pf[t])))}
+    espn = {t["id"]: (t.get("currentSimulationResults") or {}).get("playoffPct")
+            for t in json.loads((ROOT / "data" / "raw" / "league.json").read_text())["teams"]}
+
     projection = []
     for t in ids:
         i = ix[t]
@@ -71,6 +77,10 @@ def main() -> None:
             "seed_dist": [r(x) for x in now["seed_dist"][i]],
             "if_win": r(now["if_win"][i]) if i in now["if_win"] else None,
             "if_loss": r(now["if_loss"][i]) if i in now["if_loss"] else None,
+            "place": place[t],
+            "espn_playoff": r(espn[t]) if espn.get(t) is not None else None,
+            "scenarios": [{**s, "share": r(s["share"]), "playoff": r(s["playoff"]) if s["playoff"] is not None else None}
+                          for s in now["scenarios"][i]],
         })
 
     standings = g.groupby("team").agg(wins=("win", "sum"), games=("win", "count"), pf=("pts", "sum"), pa=("opp_pts", "sum"))
@@ -99,7 +109,7 @@ def main() -> None:
         "draft": metrics.draft_value(lg),
         "acquisitions": metrics.acquisitions(lg),
         "model": {"sims": sim.N_SIMS, "proj_error_sd": {k: r(v, 2) for k, v in lg.proj_error_sd.items()},
-                  "power_weights": metrics.POWER_WEIGHTS, "close_game": metrics.CLOSE_GAME},
+                  "power_weights": metrics.POWER_WEIGHTS, "form_cap": r(float(g.pts.mean() + metrics.FORM_CAP_SD * g.pts.std()), 0), "close_game": metrics.CLOSE_GAME},
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     if OUT.exists():  # skip rewriting when only the timestamp would change (avoids no-op commits)

@@ -91,6 +91,17 @@ def simulate(lg: League, ids: list, wins0, pts0, remaining: list, sampler, rng) 
         # Odds conditional on winning / losing each team's next game (leverage)
         "if_win": {}, "if_loss": {},
     }
+    # Playoff odds by how many of its remaining regular-season games each team wins
+    out["scenarios"] = {}
+    added = wins - wins0[None, :]
+    for i in range(T):
+        n_left = sum(1 for _, h, a in remaining if i in (h, a))
+        rows = []
+        for k in range(n_left, -1, -1):
+            m = added[:, i] == k
+            rows.append({"wins": k, "losses": n_left - k, "share": float(m.mean()),
+                         "playoff": float(made[m, i].mean()) if m.any() else None})
+        out["scenarios"][i] = rows
     if remaining:
         nxt_wk = min(g[0] for g in remaining)
         for i in range(T):
