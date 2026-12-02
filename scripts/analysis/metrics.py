@@ -307,6 +307,9 @@ def draft_value(lg: League) -> list:
     finish = pd.DataFrame({"pid": list(pts), "pts": list(pts.values())})
     finish["pos"] = finish.pid.map(pos_of)
     finish["pos_rank"] = finish.groupby("pos").pts.rank(ascending=False, method="min")
+    # "Par" for a draft slot: what the Nth-best player at that position actually scored this season
+    par = {pos: sorted(grp.pts, reverse=True) for pos, grp in finish.groupby("pos")}
+    par_pts = lambda pos, k: par[pos][min(k, len(par[pos])) - 1] if par.get(pos) else 0.0
     pos_rank = dict(zip(finish.pid, finish.pos_rank))
     names = {pid: info["name"] for pid, info in lg.players.items()}
     for r in lg.pw.drop_duplicates("pid").itertuples():
@@ -320,7 +323,9 @@ def draft_value(lg: League) -> list:
         out.append({"pick": p["overallPickNumber"], "round": p["roundId"], "team": p["teamId"],
                     "player": names.get(pid, str(pid)), "pos": pos, "drafted_pos_rank": seen[pos],
                     "finish_pos_rank": int(fr) if fr else None, "pts": round(float(pts.get(pid, 0)), 1),
-                    "value": (seen[pos] - int(fr)) if fr else None})
+                    "value": (seen[pos] - int(fr)) if fr else None,
+                    "slot_pts": round(float(par_pts(pos, seen[pos])), 1),
+                    "value_pts": round(float(pts.get(pid, 0) - par_pts(pos, seen[pos])), 1)})
     return out
 
 
