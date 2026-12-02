@@ -142,7 +142,7 @@ function divColor(t) { // t in [-1, 1]: negative = warm pole, positive = blue po
 const inkOn = c => (d3.lab(c).l > 62 ? "#0b0b0b" : "#ffffff");
 
 /** Horizontal bars, one row per team. Diverging when values cross zero. */
-function hbars(host, rows, { fmt = f1, diverging = false, color, tipRows, title } = {}) {
+function hbars(host, rows, { fmt = f1, diverging = false, color, tipRows, title, rowLabel } = {}) {
   const W = Math.max(300, host.clientWidth), rowH = 28, barH = 16;
   const labelW = Math.min(170, W * 0.36), right = 56, left = labelW + (diverging ? 44 : 8);
   const H = rows.length * rowH + 8;
@@ -154,7 +154,7 @@ function hbars(host, rows, { fmt = f1, diverging = false, color, tipRows, title 
   rows.forEach((r, i) => {
     const y = i * rowH + 4, g = svg.append("g");
     if (isHl(r.team)) g.append("rect").attr("x", 0).attr("y", y - 2).attr("width", W).attr("height", rowH).attr("rx", 6).attr("fill", css("--wash"));
-    g.append("text").attr("x", 4).attr("y", y + barH / 2 + 4).attr("class", isHl(r.team) ? "lbl-strong" : "lbl").text(short(r.team, Math.floor(labelW / 7)));
+    g.append("text").attr("x", 4).attr("y", y + barH / 2 + 4).attr("class", isHl(r.team) ? "lbl-strong" : "lbl").text(rowLabel ? rowLabel(r, i) : short(r.team, Math.floor(labelW / 7)));
     const c = color ? color(r) : diverging ? (r.value >= 0 ? css("--s1") : css("--neg")) : css("--s1");
     g.append("path").attr("d", barPath(x0, x(r.value), y + (rowH - 8 - barH) / 2, barH)).attr("fill", c);
     const tipX = x(r.value) + (r.value >= 0 ? 6 : -6);
@@ -391,15 +391,15 @@ function renderGlance() {
   const box = el("div", { class: "callouts" });
   const by = (arr, k, dir = 1) => [...arr].sort((a, b) => dir * (b[k] - a[k]))[0];
   const fav = by(data.projection, "champ");
-  const lucky = by(data.luck.teams, "record_luck"), unlucky = by(data.luck.teams, "record_luck", -1);
+  const lucky = by(data.luck.teams, "luck_index"), unlucky = by(data.luck.teams, "luck_index", -1);
   const hurt = by(data.injuries.teams, "lost");
   const bench = by(data.efficiency.teams, "efficiency");
   const top = data.power[data.power.length - 1].teams[0];
   const items = [
     ["Title favorite", fav.team, `${fmtPct(fav.champ)} chance to win the championship`],
     ["Playing best right now", top.team, `#1 in the power rankings`],
-    ["Luckiest", lucky.team, `${Math.abs(lucky.record_luck).toFixed(1)} more wins than their scores deserved`],
-    ["Unluckiest", unlucky.team, `${Math.abs(unlucky.record_luck).toFixed(1)} fewer wins than their scores deserved`],
+    ["Luckiest", lucky.team, `#1 in the luck ranking: ${signed(lucky.record_luck)} wins vs. what their scores deserved`],
+    ["Unluckiest", unlucky.team, `Last in the luck ranking: ${signed(unlucky.record_luck)} wins vs. what their scores deserved`],
     ["Hit hardest by injuries", hurt.team, `${Math.round(hurt.lost)} points lost to missed games`],
     ["Best at setting lineups", bench.team, `Scored ${(bench.efficiency * 100).toFixed(0)}% of their best possible points`],
   ];
@@ -559,6 +559,16 @@ function renderLuck() {
   const L = data.luck.teams;
   const n = ids.length - 1;
 
+  const luckWord = v => v >= 0.75 ? "Very lucky" : v >= 0.25 ? "Lucky" : v > -0.25 ? "About average" : v > -0.75 ? "Unlucky" : "Very unlucky";
+  const ranked = [...L].sort((a, b) => b.luck_index - a.luck_index);
+  const lr = card(s, "Luck ranking", "Luckiest to unluckiest. Combines the two charts below: wins vs. what your scores deserved (counts 70%) and how badly opponents played against you (30%). 0 = average luck.");
+  hbars(lr.chart, ranked.map(t => ({ team: t.team, value: t.luck_index, label: luckWord(t.luck_index) })), {
+    diverging: true, rowLabel: (r, i) => `${i + 1}. ${short(r.team, Math.floor(Math.min(170, lr.chart.clientWidth * 0.36) / 7) - 3)}`,
+    tipRows: r => { const t = luckOf(r.team); return [{ label: "Luck score", value: signed(t.luck_index, 2) }, { label: "Wins vs. deserved", value: signed(t.record_luck) },
+      { label: "Opponents vs. their average", value: signed(t.opp_luck, 0) + " pts" }, { label: "Close games", value: `${t.close_w}-${t.close_l}` }]; } });
+  table(lr.chart, [{ label: "#", num: true, render: r => r.__rank }, { label: "Team", render: r => name(r.team) }, { label: "Luck score", num: true, render: r => signed(r.luck_index, 2) },
+    { label: "Wins vs. deserved", num: true, render: r => signed(r.record_luck) }, { label: "Opponent luck", num: true, render: r => signed(r.opp_luck, 0) + " pts" }],
+    ranked.map((t, i) => ({ ...t, __team: t.team, __rank: i + 1 })));
   const d = card(s, "Wins vs. wins deserved", `"Deserved" wins: if you'd played all ${n} other teams every week, how often you'd have won, times games played. Teams above the gray dot have won more than their scores earned.`);
   legend(d.chart, [{ label: "Deserved wins", color: css("--dim") }, { label: "Actual wins", color: css("--s1") }]);
   dumbbell(d.chart, [...L].sort((a, b) => b.record_luck - a.record_luck), { a: r => r.xwins, b: r => r.wins, aColor: css("--dim"), bColor: css("--s1"),
