@@ -72,6 +72,12 @@ def main() -> None:
 
     save("draft.json", get(s, ["mDraftDetail"]))
 
+    # Transaction log (waiver/free-agent adds), so waiver claims aren't mistaken for trades
+    tx = []
+    for week in range(1, latest + 1):
+        tx += get(s, ["mTransactions2"], scoringPeriodId=week).get("transactions", [])
+    save("transactions.json", {"transactions": tx})
+
     # Season stats for the top ~1000 players league-wide (draft-vs-reality needs dropped players too).
     flt = {"players": {"limit": 1000, "sortPercOwned": {"sortAsc": False, "sortPriority": 1}}}
     r = s.get(BASE, params={"view": "kona_player_info"},

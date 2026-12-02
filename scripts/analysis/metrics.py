@@ -25,9 +25,10 @@ def with_allplay(lg: League) -> pd.DataFrame:
     # Opponent luck: how far below their usual the opponent scored (positive = lucky for you).
     # "Usual" = the opponent's average in their other games, so the game itself doesn't count.
     s, n = g.groupby("team").pts.transform("sum"), g.groupby("team").pts.transform("count")
-    excl = (s - g.pts) / (n - 1)
+    excl = ((s - g.pts) / (n - 1)).where(n > 1)  # undefined after a single game
     opp_usual = g[["week", "team"]].assign(usual=excl).rename(columns={"team": "opp"})
     g = g.merge(opp_usual, on=["week", "opp"])
+    g["usual"] = g.usual.fillna(g.opp_pts)
     g["opp_luck"] = g.usual - g.opp_pts
     g["margin"] = g.pts - g.opp_pts
     return g.sort_values(["week", "team"]).reset_index(drop=True)
@@ -338,6 +339,8 @@ def acquisitions(lg: League) -> dict:
                 src = source[(t, pid, w - 1)]
             elif w == 1 and (t, pid) in drafted:
                 src = "Draft"
+            elif any(w - 1 <= p <= w for p in lg.adds.get((t, pid), [])):  # claimed off waivers / free agency
+                src = "Waiver/FA"
             elif owner.get((pid, w - 1)) not in (None, t):
                 src = "Trade"
             else:

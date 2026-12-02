@@ -3,6 +3,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 RAW = Path(__file__).resolve().parents[2] / "data" / "raw"
@@ -37,6 +38,9 @@ class League:
     draft: list              # draft picks
     pro_game_times: dict     # (proTeamId, week) -> kickoff epoch ms
     proj_error_sd: dict      # position -> sd of (actual - projected)
+    proj_sd_scale: float     # widens player errors so team-level spread matches reality
+    adds: dict               # (team, player) -> scoring periods of waiver/free-agent adds
+    playoff_games: list      # winners-bracket games: week, home, away, home_pts, away_pts, winner
 
 
 def _stat(p: dict, source: int, split: int, period: int, season: int):
@@ -140,11 +144,35 @@ def load() -> League:
     err = (st.actual - st.proj).groupby(st.pos).std()
     proj_error_sd = {k: float(v) for k, v in err.items()}
 
+    # Player errors aren't independent (same game script, same NFL team), so team totals swing more than
+    # the per-player spreads imply. Scale player variances so the team-level spread matches this season.
+    team_err = st.groupby(["team", "week"]).apply(lambda d: (d.actual - d.proj).sum(), include_groups=False)
+    model_var = st.groupby(["team", "week"]).pos.apply(lambda ps: sum(proj_error_sd.get(p, 7.0) ** 2 for p in ps))
+    proj_sd_scale = float(np.sqrt(team_err.var() / model_var.mean())) if len(team_err) > 10 else 1.0
+
+    adds = {}
+    tx_file = RAW / "transactions.json"
+    if tx_file.exists():
+        for t in json.loads(tx_file.read_text()).get("transactions", []):
+            if t.get("type") in ("WAIVER", "FREEAGENT") and t.get("status") == "EXECUTED":
+                for it in t.get("items", []):
+                    if it.get("type") == "ADD":
+                        adds.setdefault((it["toTeamId"], it["playerId"]), []).append(t.get("scoringPeriodId", 0))
+
+    playoff_games = []
+    for m in L["schedule"]:
+        h, a = m.get("home"), m.get("away")
+        if m["matchupPeriodId"] > reg_weeks and m.get("playoffTierType") == "WINNERS_BRACKET" and h and a:
+            playoff_games.append({"week": m["matchupPeriodId"], "home": h["teamId"], "away": a["teamId"],
+                                  "home_pts": h.get("totalPoints", 0), "away_pts": a.get("totalPoints", 0),
+                                  "winner": m.get("winner", "UNDECIDED")})
+
     n_rounds = {2: 1, 4: 2, 6: 3, 8: 3}.get(n_po, 3)
     playoff_weeks = list(range(reg_weeks + 1, reg_weeks + 1 + n_rounds))
 
     return League(s["name"], season, teams, slot_counts, reg_weeks, n_po, playoff_weeks, current,
-                  completed, games, pd.DataFrame(remaining), pw, future, players, draft, times, proj_error_sd)
+                  completed, games, pd.DataFrame(remaining, columns=["week", "home", "away"]), pw, future, players, draft,
+                  times, proj_error_sd, proj_sd_scale, adds, playoff_games)
 
 
 def pro_team_played(lg: League, pro_team: int, week: int) -> bool:

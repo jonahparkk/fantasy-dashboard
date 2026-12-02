@@ -145,12 +145,12 @@ def team_week_projection(lg: League, roster: list, week: int, now_ms: float) -> 
                 fixed += p["actual"]
                 lineup.append((p["slot"], p, "locked"))
             continue
-        if kick is None or p["status"] in OUT_STATUSES or p["slot"] == IR or p["proj"] <= 0:
+        if kick is None or p["status"] in OUT_STATUSES or p["proj"] <= 0:  # healthy IR-slot players can be activated
             continue
         available.append(p)
     for slot, p in optimal(available, {k: v for k, v in open_slots.items() if v > 0}, "proj"):
         fixed += p["proj"]
-        var += lg.proj_error_sd.get(p["pos"], 7.0) ** 2
+        var += (lg.proj_error_sd.get(p["pos"], 7.0) * lg.proj_sd_scale) ** 2
         lineup.append((slot, p, "proj"))
     return fixed, float(np.sqrt(var)), lineup
 

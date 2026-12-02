@@ -45,7 +45,17 @@ def main() -> None:
 
     # Now: player-level model with best possible lineups + locked actuals for games already started
     wins, pts, rem = start(lg.completed)
-    sampler, params = sim.player_sampler(lg, ids, rng)
+    base_sampler, params = sim.player_sampler(lg, ids, rng)
+    decided = {}
+    for pg in lg.playoff_games:  # playoff games already played keep their real scores
+        if pg["winner"] != "UNDECIDED":
+            decided.setdefault(pg["week"], {}).update({pg["home"]: pg["home_pts"], pg["away"]: pg["away_pts"]})
+
+    def sampler(week):
+        S = base_sampler(week)
+        for t, p in decided.get(week, {}).items():
+            S[:, ix[t]] = p
+        return S
     now = sim.simulate(lg, ids, wins, pts, rem, sampler, rng)
     history.append({"week": lg.completed, "playoff": [r(x) for x in now["playoff"]], "champ": [r(x) for x in now["champ"]]})
 
@@ -54,9 +64,10 @@ def main() -> None:
     cw = lg.current_week
     if cw in params:
         mu, sd = params[cw]
-        for w, h, a in rem:
-            if w != cw:
-                continue
+        games_now = [(w, h, a) for w, h, a in rem if w == cw] or [
+            (pg["week"], ix[pg["home"]], ix[pg["away"]]) for pg in lg.playoff_games
+            if pg["week"] == cw and pg["winner"] == "UNDECIDED"]
+        for w, h, a in games_now:
             p = 0.5 * (1 + math.erf((mu[h] - mu[a]) / math.sqrt(2 * (sd[h] ** 2 + sd[a] ** 2))))
             matchups.append({"home": ids[h], "away": ids[a], "home_proj": r(mu[h], 1), "away_proj": r(mu[a], 1),
                              "home_win": r(p, 3)})
@@ -108,7 +119,7 @@ def main() -> None:
         "heatmap": metrics.weekly_heatmap(g),
         "draft": metrics.draft_value(lg),
         "acquisitions": metrics.acquisitions(lg),
-        "model": {"sims": sim.N_SIMS, "proj_error_sd": {k: r(v, 2) for k, v in lg.proj_error_sd.items()},
+        "model": {"sims": sim.N_SIMS, "proj_sd_scale": r(lg.proj_sd_scale, 3), "playoffs_started": bool(lg.playoff_games), "proj_error_sd": {k: r(v, 2) for k, v in lg.proj_error_sd.items()},
                   "power_weights": metrics.POWER_WEIGHTS, "luck_weights": metrics.LUCK_WEIGHTS, "form_cap": r(float(g.pts.mean() + metrics.FORM_CAP_SD * g.pts.std()), 0), "close_game": metrics.CLOSE_GAME},
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)

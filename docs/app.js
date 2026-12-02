@@ -364,8 +364,9 @@ const plural = (n, w) => `${n} ${w}${Math.abs(n) === 1 ? "" : "s"}`;
 
 /** "What they need" text from the simulation scenarios. */
 function needText(p) {
-  if (p.playoff >= 1) return "Safe no matter what";
-  if (p.playoff <= 0) return "Can't make it";
+  const over = p.scenarios.length <= 1;  // regular season finished
+  if (p.playoff >= 1) return over ? "In the playoffs" : "Safe no matter what";
+  if (p.playoff <= 0) return over ? "Missed the playoffs" : "Can't make it";
   return p.scenarios.filter(s => s.playoff != null && s.share >= 0.001).map(s => `${s.wins}-${s.losses}: ${fmtPct(s.playoff)}`).join(" · ");
 }
 
@@ -412,7 +413,8 @@ function renderGlance() {
 }
 
 function renderWeek() {
-  const s = section("week", `Week ${data.current_week} matchups`, data.matchups.length
+  const inPlayoffs = data.current_week > data.regular_season_weeks;
+  const s = section("week", inPlayoffs ? `Playoffs: week ${data.current_week}` : `Week ${data.current_week} matchups`, data.matchups.length
     ? "Projected scores assume each team starts its best possible lineup (by ESPN projections). Once games kick off, actual points replace projections."
     : "No regular-season games left.");
   if (!data.matchups.length) return;
@@ -743,7 +745,7 @@ function renderMethod() {
   const sd = Object.entries(data.model.proj_error_sd).map(([k, v]) => `${k} ±${Math.round(v)}`).join(", ");
   const parts = [
     ["Playoff and title chances", `Games already played count as they happened. The remaining regular-season games and the whole playoff bracket are played out ${data.model.sims.toLocaleString()} times. A team's playoff chance is the share of those runs where it finished in the top ${data.playoff_teams}. Ties in the standings go to the team with more total points, same as the league settings.`],
-    ["How a simulated game is scored", `Each team is assumed to start its best possible lineup from its current roster, by ESPN projections, skipping players who are out, on IR, or on bye. Each player scores his projection plus a random miss the size ESPN's projections have actually missed by in this league this season (${sd} points by position). Once a game kicks off, that player's real points are used.`],
+    ["How a simulated game is scored", `Each team is assumed to start its best possible lineup from its current roster, by ESPN projections, skipping players who are out, on IR, or on bye. Each player scores his projection plus a random miss the size ESPN's projections have actually missed by in this league this season (${sd} points by position, widened ${Math.round((data.model.proj_sd_scale - 1) * 100)}% because players on the same team tend to boom or bust together). Playoff games that have been played keep their real scores. Once a game kicks off, that player's real points are used.`],
     ["The history charts", "To show what a team's chances were after an earlier week, only scores through that week are used, never information from later. Each team's future scores are drawn from its average and spread up to then, pulled toward the league average early in the season when there's little data."],
     ["Why ESPN's numbers differ", "ESPN runs its own simulation and doesn't publish how it works, so the two won't match exactly. Ours is built from the projected lineups and this league's points tiebreaker."],
     ["Power rankings", "Each ingredient is compared with the league average, weighted, and turned into a 0–100 rating where 50 is average. For recent scoring, each week counts half as much as one three weeks newer."],
