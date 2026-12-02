@@ -1,0 +1,752 @@
+{
+ "updated": "2026-12-02T08:08:29+00:00",
+ "league": "My 2024 League",
+ "season": 2026,
+ "current_week": 13,
+ "regular_season_weeks": 14,
+ "playoff_teams": 6,
+ "teams": [
+  {
+   "id": 1,
+   "name": "Justice 4 All",
+   "abbrev": "BI",
+   "logo": "https://g.espncdn.com/lm-static/ffl/images/default_logos/6.svg",
+   "wins": 8,
+   "losses": 4,
+   "ties": 0,
+   "pf": 1662.24,
+   "pa": 1536.24
+  },
+  {
+   "id": 3,
+   "name": "Kabir's  Daddy ",
+   "abbrev": "KAY",
+   "logo": "https://mystique-api.fantasy.espn.com/apis/v1/domains/lm/images/66f681c0-adab-11f1-99a7-6332d6932d0f",
+   "wins": 8,
+   "losses": 4,
+   "ties": 0,
+   "pf": 1660.66,
+   "pa": 1510.0
+  },
+  {
+   "id": 10,
+   "name": "PlsDontTouchMe",
+   "abbrev": "PDTM",
+   "logo": "https://g.espncdn.com/lm-static/ffl/images/default_logos/11.svg",
+   "wins": 8,
+   "losses": 4,
+   "ties": 0,
+   "pf": 1625.04,
+   "pa": 1600.54
+  },
+  {
+   "id": 6,
+   "name": "I Love Jaxon off Brown Kids",
+   "abbrev": "ICBK",
+   "logo": "https://g.espncdn.com/lm-static/ffl/images/default_logos/14.svg",
+   "wins": 7,
+   "losses": 5,
+   "ties": 0,
+   "pf": 1566.02,
+   "pa": 1611.14
+  },
+  {
+   "id": 7,
+   "name": "It's Our Year",
+   "abbrev": "Over",
+   "logo": "https://g.espncdn.com/lm-static/logo-packs/core/CatsAndDogs/cats_dogs-2.svg",
+   "wins": 6,
+   "losses": 6,
+   "ties": 0,
+   "pf": 1680.7,
+   "pa": 1667.82
+  },
+  {
+   "id": 5,
+   "name": "Tuten on Little Brown Willi(e)s",
+   "abbrev": "JP",
+   "logo": "https://g.espncdn.com/lm-static/ffl/images/default_logos/1.svg",
+   "wins": 6,
+   "losses": 6,
+   "ties": 0,
+   "pf": 1605.58,
+   "pa": 1497.8
+  },
+  {
+   "id": 4,
+   "name": "BEASTMODE",
+   "abbrev": "BTA",
+   "logo": "https://g.espncdn.com/lm-static/logo-packs/ffl/1stStringAllStars-SportsManias/jefferson-01.svg",
+   "wins": 5,
+   "losses": 7,
+   "ties": 0,
+   "pf": 1642.64,
+   "pa": 1671.86
+  },
+  {
+   "id": 8,
+   "name": "CTEspn",
+   "abbrev": "CTE",
+   "logo": "https://g.espncdn.com/lm-static/logo-packs/core/StarWarsTheRiseOfSkywalker/rise-skywalker-r2d2.svg",
+   "wins": 5,
+   "losses": 7,
+   "ties": 0,
+   "pf": 1527.88,
+   "pa": 1701.1
+  },
+  {
+   "id": 2,
+   "name": "Kayvon's father ",
+   "abbrev": "KVF",
+   "logo": "https://g.espncdn.com/lm-static/ffl/images/default_logos/19.svg",
+   "wins": 4,
+   "losses": 8,
+   "ties": 0,
+   "pf": 1611.24,
+   "pa": 1532.82
+  },
+  {
+   "id": 9,
+   "name": "It's so over",
+   "abbrev": "JST",
+   "logo": "https://g.espncdn.com/lm-static/ffl/images/default_logos/4.svg",
+   "wins": 3,
+   "losses": 9,
+   "ties": 0,
+   "pf": 1394.74,
+   "pa": 1647.42
+  }
+ ],
+ "games": [
+  {
+   "week": 1,
+   "home": 10,
+   "away": 7,
+   "home_pts": 143.06,
+   "away_pts": 168.56,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 1,
+   "home": 5,
+   "away": 2,
+   "home_pts": 126.36,
+   "away_pts": 116.22,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 1,
+   "home": 9,
+   "away": 6,
+   "home_pts": 106.3,
+   "away_pts": 139.86,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 1,
+   "home": 8,
+   "away": 3,
+   "home_pts": 131.56,
+   "away_pts": 167.94,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 1,
+   "home": 4,
+   "away": 1,
+   "home_pts": 146.92,
+   "away_pts": 131.5,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 2,
+   "home": 7,
+   "away": 2,
+   "home_pts": 97.9,
+   "away_pts": 124.52,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 2,
+   "home": 6,
+   "away": 10,
+   "home_pts": 108.64,
+   "away_pts": 137.72,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 2,
+   "home": 3,
+   "away": 5,
+   "home_pts": 151.98,
+   "away_pts": 132.38,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 2,
+   "home": 1,
+   "away": 9,
+   "home_pts": 135.18,
+   "away_pts": 98.1,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 2,
+   "home": 4,
+   "away": 8,
+   "home_pts": 142.96,
+   "away_pts": 125.92,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 3,
+   "home": 6,
+   "away": 7,
+   "home_pts": 140.7,
+   "away_pts": 120.14,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 3,
+   "home": 2,
+   "away": 3,
+   "home_pts": 125.36,
+   "away_pts": 128.58,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 3,
+   "home": 10,
+   "away": 1,
+   "home_pts": 95.16,
+   "away_pts": 146.9,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 3,
+   "home": 5,
+   "away": 4,
+   "home_pts": 107.24,
+   "away_pts": 143.22,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 3,
+   "home": 9,
+   "away": 8,
+   "home_pts": 121.5,
+   "away_pts": 136.58,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 4,
+   "home": 7,
+   "away": 3,
+   "home_pts": 144.08,
+   "away_pts": 141.52,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 4,
+   "home": 1,
+   "away": 6,
+   "home_pts": 149.88,
+   "away_pts": 117.66,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 4,
+   "home": 4,
+   "away": 2,
+   "home_pts": 134.18,
+   "away_pts": 194.86,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 4,
+   "home": 8,
+   "away": 10,
+   "home_pts": 124.22,
+   "away_pts": 180.32,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 4,
+   "home": 9,
+   "away": 5,
+   "home_pts": 118.94,
+   "away_pts": 96.5,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 5,
+   "home": 1,
+   "away": 7,
+   "home_pts": 186.92,
+   "away_pts": 132.54,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 5,
+   "home": 3,
+   "away": 4,
+   "home_pts": 177.28,
+   "away_pts": 144.84,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 5,
+   "home": 6,
+   "away": 8,
+   "home_pts": 149.26,
+   "away_pts": 143.7,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 5,
+   "home": 2,
+   "away": 9,
+   "home_pts": 187.86,
+   "away_pts": 87.04,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 5,
+   "home": 10,
+   "away": 5,
+   "home_pts": 125.4,
+   "away_pts": 123.34,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 6,
+   "home": 7,
+   "away": 4,
+   "home_pts": 93.18,
+   "away_pts": 139.62,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 6,
+   "home": 8,
+   "away": 1,
+   "home_pts": 133.7,
+   "away_pts": 104.88,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 6,
+   "home": 9,
+   "away": 3,
+   "home_pts": 106.94,
+   "away_pts": 120.96,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 6,
+   "home": 5,
+   "away": 6,
+   "home_pts": 116.52,
+   "away_pts": 125.8,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 6,
+   "home": 10,
+   "away": 2,
+   "home_pts": 136.7,
+   "away_pts": 112.5,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 7,
+   "home": 8,
+   "away": 7,
+   "home_pts": 136.08,
+   "away_pts": 99.6,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 7,
+   "home": 4,
+   "away": 9,
+   "home_pts": 145.82,
+   "away_pts": 112.56,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 7,
+   "home": 1,
+   "away": 5,
+   "home_pts": 119.3,
+   "away_pts": 171.08,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 7,
+   "home": 3,
+   "away": 10,
+   "home_pts": 99.92,
+   "away_pts": 135.82,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 7,
+   "home": 6,
+   "away": 2,
+   "home_pts": 139.42,
+   "away_pts": 135.84,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 8,
+   "home": 7,
+   "away": 9,
+   "home_pts": 101.1,
+   "away_pts": 162.22,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 8,
+   "home": 5,
+   "away": 8,
+   "home_pts": 174.1,
+   "away_pts": 113.48,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 8,
+   "home": 10,
+   "away": 4,
+   "home_pts": 150.96,
+   "away_pts": 150.34,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 8,
+   "home": 2,
+   "away": 1,
+   "home_pts": 108.76,
+   "away_pts": 122.0,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 8,
+   "home": 6,
+   "away": 3,
+   "home_pts": 81.98,
+   "away_pts": 107.96,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 9,
+   "home": 5,
+   "away": 7,
+   "home_pts": 104.1,
+   "away_pts": 138.08,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 9,
+   "home": 9,
+   "away": 10,
+   "home_pts": 160.18,
+   "away_pts": 129.76,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 9,
+   "home": 8,
+   "away": 2,
+   "home_pts": 113.64,
+   "away_pts": 153.56,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 9,
+   "home": 4,
+   "away": 6,
+   "home_pts": 108.9,
+   "away_pts": 125.46,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 9,
+   "home": 1,
+   "away": 3,
+   "home_pts": 146.16,
+   "away_pts": 136.78,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 10,
+   "home": 7,
+   "away": 10,
+   "home_pts": 163.92,
+   "away_pts": 126.54,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 10,
+   "home": 2,
+   "away": 5,
+   "home_pts": 96.82,
+   "away_pts": 162.52,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 10,
+   "home": 6,
+   "away": 9,
+   "home_pts": 186.76,
+   "away_pts": 67.88,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 10,
+   "home": 3,
+   "away": 8,
+   "home_pts": 177.68,
+   "away_pts": 121.06,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 10,
+   "home": 1,
+   "away": 4,
+   "home_pts": 177.36,
+   "away_pts": 157.72,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 11,
+   "home": 2,
+   "away": 7,
+   "home_pts": 139.92,
+   "away_pts": 149.76,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 11,
+   "home": 10,
+   "away": 6,
+   "home_pts": 144.46,
+   "away_pts": 127.86,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 11,
+   "home": 5,
+   "away": 3,
+   "home_pts": 124.8,
+   "away_pts": 115.34,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 11,
+   "home": 9,
+   "away": 1,
+   "home_pts": 118.68,
+   "away_pts": 128.0,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 11,
+   "home": 8,
+   "away": 4,
+   "home_pts": 108.9,
+   "away_pts": 94.9,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 12,
+   "home": 7,
+   "away": 6,
+   "home_pts": 271.84,
+   "away_pts": 122.62,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 12,
+   "home": 3,
+   "away": 2,
+   "home_pts": 134.72,
+   "away_pts": 115.02,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 12,
+   "home": 1,
+   "away": 10,
+   "home_pts": 114.16,
+   "away_pts": 119.14,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 12,
+   "home": 4,
+   "away": 5,
+   "home_pts": 133.22,
+   "away_pts": 166.64,
+   "winner": "AWAY",
+   "playoff": false
+  },
+  {
+   "week": 12,
+   "home": 8,
+   "away": 9,
+   "home_pts": 139.04,
+   "away_pts": 134.4,
+   "winner": "HOME",
+   "playoff": false
+  },
+  {
+   "week": 13,
+   "home": 3,
+   "away": 7,
+   "home_pts": 0.0,
+   "away_pts": 0.0,
+   "winner": "UNDECIDED",
+   "playoff": false
+  },
+  {
+   "week": 13,
+   "home": 6,
+   "away": 1,
+   "home_pts": 0.0,
+   "away_pts": 0.0,
+   "winner": "UNDECIDED",
+   "playoff": false
+  },
+  {
+   "week": 13,
+   "home": 2,
+   "away": 4,
+   "home_pts": 0.0,
+   "away_pts": 0.0,
+   "winner": "UNDECIDED",
+   "playoff": false
+  },
+  {
+   "week": 13,
+   "home": 10,
+   "away": 8,
+   "home_pts": 0.0,
+   "away_pts": 0.0,
+   "winner": "UNDECIDED",
+   "playoff": false
+  },
+  {
+   "week": 13,
+   "home": 5,
+   "away": 9,
+   "home_pts": 0.0,
+   "away_pts": 0.0,
+   "winner": "UNDECIDED",
+   "playoff": false
+  },
+  {
+   "week": 14,
+   "home": 7,
+   "away": 1,
+   "home_pts": 0.0,
+   "away_pts": 0.0,
+   "winner": "UNDECIDED",
+   "playoff": false
+  },
+  {
+   "week": 14,
+   "home": 4,
+   "away": 3,
+   "home_pts": 0.0,
+   "away_pts": 0.0,
+   "winner": "UNDECIDED",
+   "playoff": false
+  },
+  {
+   "week": 14,
+   "home": 8,
+   "away": 6,
+   "home_pts": 0.0,
+   "away_pts": 0.0,
+   "winner": "UNDECIDED",
+   "playoff": false
+  },
+  {
+   "week": 14,
+   "home": 9,
+   "away": 2,
+   "home_pts": 0.0,
+   "away_pts": 0.0,
+   "winner": "UNDECIDED",
+   "playoff": false
+  },
+  {
+   "week": 14,
+   "home": 5,
+   "away": 10,
+   "home_pts": 0.0,
+   "away_pts": 0.0,
+   "winner": "UNDECIDED",
+   "playoff": false
+  }
+ ]
+}
