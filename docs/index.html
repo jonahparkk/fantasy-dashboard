@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fantasy League Dashboard</title>
+<style>
+  :root { --bg:#fafaf9; --fg:#1c1917; --muted:#78716c; --line:#e7e5e4; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0c0a09; --fg:#f5f5f4; --muted:#a8a29e; --line:#292524; } }
+  body { margin:0; padding:24px 16px; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,sans-serif; }
+  main { max-width:900px; margin:0 auto; }
+  h1 { margin:0 0 4px; } .muted { color:var(--muted); font-size:13px; }
+  table { width:100%; border-collapse:collapse; margin-top:20px; font-variant-numeric:tabular-nums; }
+  th, td { padding:8px 6px; border-bottom:1px solid var(--line); text-align:right; }
+  th:nth-child(-n+2), td:nth-child(-n+2) { text-align:left; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Loading…</h1>
+  <div class="muted" id="updated"></div>
+  <table id="standings"></table>
+</main>
+<script>
+fetch("data.json", { cache: "no-store" }).then(r => r.json()).then(d => {
+  document.getElementById("title").textContent = `${d.league} · ${d.season}`;
+  document.getElementById("updated").textContent =
+    `Week ${d.current_week} · updated ${new Date(d.updated).toLocaleString()}`;
+  const rows = d.teams.map((t, i) =>
+    `<tr><td>${i + 1}</td><td>${t.name}</td><td>${t.wins}-${t.losses}${t.ties ? "-" + t.ties : ""}</td><td>${t.pf.toFixed(1)}</td><td>${t.pa.toFixed(1)}</td></tr>`).join("");
+  document.getElementById("standings").innerHTML =
+    `<tr><th>#</th><th>Team</th><th>Record</th><th>PF</th><th>PA</th></tr>${rows}`;
+}).catch(() => { document.getElementById("title").textContent = "No data yet"; });
+</script>
+</body>
+</html>
