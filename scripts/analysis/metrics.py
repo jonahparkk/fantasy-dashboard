@@ -1,4 +1,6 @@
 """Power rankings, luck, strength of schedule, injuries, efficiency, and the bonus analyses."""
+import math
+
 import numpy as np
 import pandas as pd
 
@@ -325,7 +327,11 @@ def draft_value(lg: League) -> list:
                     "finish_pos_rank": int(fr) if fr else None, "pts": round(float(pts.get(pid, 0)), 1),
                     "value": (seen[pos] - int(fr)) if fr else None,
                     "slot_pts": round(float(par_pts(pos, seen[pos])), 1),
-                    "value_pts": round(float(pts.get(pid, 0) - par_pts(pos, seen[pos])), 1)})
+                    "value_pts": round(float(pts.get(pid, 0) - par_pts(pos, seen[pos])), 1),
+                    # Steal/bust score: extra points x how big the jump was (WR44 -> WR9 is a ~5x jump,
+                    # WR6 -> WR2 is 3x), so both the points and the leap from the draft slot count
+                    "score": round(float(pts.get(pid, 0) - par_pts(pos, seen[pos])) * abs(math.log(seen[pos] / fr)), 1)
+                    if fr else None})
     return out
 
 

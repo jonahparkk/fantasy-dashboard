@@ -727,13 +727,13 @@ function renderDraft() {
   table(a.chart, [{ label: "Team", render: r => name(r.team) }, ...keys.map(k => ({ label: k, num: true, render: r => f1(r[k] || 0) }))], rows.map(r => ({ ...r, __team: r.team })));
 
   const valued = D.filter(p => p.finish_pos_rank);
-  const steals = [...valued].filter(p => p.value_pts > 0).sort((a, b) => b.value_pts - a.value_pts).slice(0, 50).map((r, i) => ({ ...r, __rank: i + 1 }));
-  const busts = [...valued].filter(p => p.value_pts < 0).sort((a, b) => a.value_pts - b.value_pts).slice(0, 50).map((r, i) => ({ ...r, __rank: i + 1 }));
+  const steals = [...valued].filter(p => p.score > 0).sort((a, b) => b.score - a.score).slice(0, 50).map((r, i) => ({ ...r, __rank: i + 1 }));
+  const busts = [...valued].filter(p => p.score < 0).sort((a, b) => a.score - b.score).slice(0, 50).map((r, i) => ({ ...r, __rank: i + 1 }));
   const cols = [{ label: "Player", render: r => `${r.player}`, cls: "team" }, { label: "Drafted by", render: r => short(r.team, 18) }, { label: "Taken as", num: true, render: r => r.pos + r.drafted_pos_rank }, { label: "Ranks now", num: true, render: r => r.pos + r.finish_pos_rank },
     { label: "Pts vs. slot", num: true, render: r => signed(r.value_pts, 0) }];
   cols.unshift({ label: "#", num: true, render: r => r.__rank });
-  table(card(s, "Biggest draft steals", "Points scored above what his draft slot usually produces. “Taken as WR44” = the 44th receiver drafted, so he's compared with what the 44th-best receiver scored this season. Scroll for more.").chart, cols, steals.map(r => ({ ...r, __team: r.team })), { open: true, list: true });
-  table(card(s, "Biggest draft busts", "Points scored below what the draft slot usually produces (e.g. a WR7 pick vs. what the 7th-best receiver scored). Missed games count. Scroll for more.").chart, cols, busts.map(r => ({ ...r, __team: r.team })), { open: true, list: true });
+  table(card(s, "Biggest draft steals", "Ranked by both how many extra points he scored and how far he jumped from where he was drafted. “Taken as WR44” = the 44th receiver drafted; “Pts vs. slot” compares him with what the 44th-best receiver scored this season. Scroll for more.").chart, cols, steals.map(r => ({ ...r, __team: r.team })), { open: true, list: true });
+  table(card(s, "Biggest draft busts", "Ranked by both how many points he fell short of his draft slot and how far he dropped. Missed games count. Scroll for more.").chart, cols, busts.map(r => ({ ...r, __team: r.team })), { open: true, list: true });
 
   const t = card(s, "Best pickups", "Most points scored as a starter by players added after the draft. Scroll for more.");
   table(t.chart, [{ label: "#", num: true, render: r => r.__rank }, { label: "Player", render: r => `${r.player} (${r.pos})`, cls: "team" }, { label: "Team", render: r => short(r.team, 18) }, { label: "Added by", render: r => r.source === "Trade" ? "Trade" : "Waivers / FA" }, { label: "Points", num: true, render: r => f1(r.pts) }],
