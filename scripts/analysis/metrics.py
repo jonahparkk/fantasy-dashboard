@@ -195,7 +195,8 @@ def absences(lg: League) -> list:
             continue
         miss_ids = {p["pid"] for p in missing}
         healthy_ids = {p["pid"] for _, p in healthy}
-        avail = optimal([p for p in roster if p["pid"] not in miss_ids], lg.slot_counts, "avg")
+        # Substitutes must have actually played that week (a benched player who was also out is no substitute)
+        avail = optimal([p for p in roster if p["pid"] not in miss_ids and p["played"]], lg.slot_counts, "avg")
         repl = sorted([p for _, p in avail if p["pid"] not in healthy_ids], key=lambda p: -p["avg"])
         for m in sorted(missing, key=lambda p: -p["avg"]):
             started = m["slot"] not in (BENCH, IR)
