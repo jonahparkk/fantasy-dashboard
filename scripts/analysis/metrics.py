@@ -87,12 +87,14 @@ def power_rankings(lg: League, g: pd.DataFrame) -> list:
 # ---------- Luck ----------
 
 def luck(lg: League, g: pd.DataFrame) -> dict:
-    # Shorthanded luck: starter points your opponent was missing (byes + injuries) minus what you were missing
+    # Shorthanded luck: starter points your opponent was missing (byes + injuries) vs. what the average
+    # opponent was missing. Your own absences don't count here (staying healthy isn't luck; injuries have
+    # their own section).
     miss = missing_by_game(lg)[["team", "week", "missing", "missing_bye"]]
     g = g.merge(miss, on=["team", "week"], how="left").merge(
         miss.rename(columns={"team": "opp", "missing": "opp_missing", "missing_bye": "opp_missing_bye"}),
         on=["opp", "week"], how="left").fillna({"missing": 0, "missing_bye": 0, "opp_missing": 0, "opp_missing_bye": 0})
-    g["short_luck"] = g.opp_missing - g.missing
+    g["short_luck"] = g.opp_missing - g.opp_missing.mean()
     by = g.groupby("team")
     summary = pd.DataFrame({
         "wins": by.win.sum(),

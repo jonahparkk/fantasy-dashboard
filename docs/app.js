@@ -583,13 +583,13 @@ function renderLuck() {
   table(o.chart, [{ label: "Week", k: "week" }, { label: "Team", render: r => name(r.team) }, { label: "Opponent scored", num: true, render: r => f1(r.opp_pts) }, { label: "Opponent's average", num: true, render: r => f1(r.opp_usual) }, { label: "Difference", num: true, render: r => signed(r.opp_luck) }],
     data.luck.weekly.filter(r => !state.hl || r.team === state.hl).map(r => ({ ...r, __team: r.team })), { title: state.hl ? `Show every game for ${name(state.hl)}` : "Show every game" });
 
-  const sh = card(s, "Did you catch opponents shorthanded?", "Starter points your opponents were missing to byes and injuries in the games against you, minus what you were missing. Positive = you usually faced the more shorthanded team.");
+  const sh = card(s, "Did you catch opponents shorthanded?", "Starter points your opponents were missing to byes and injuries in their games against you, compared with what the average opponent was missing. Positive = your opponents were more shorthanded than usual. Your own absences don't count (see Injuries).");
   hbars(sh.chart, [...L].sort((a, b) => b.short_luck - a.short_luck).map(t => ({ team: t.team, value: t.short_luck })), { diverging: true, fmt: v => signed(v, 0) + " pts",
-    tipRows: r => { const t = luckOf(r.team); return [{ label: "Opponents were missing", value: f1(t.opp_missing) + " pts" }, { label: "You were missing", value: f1(t.missing) + " pts" },
-      ...data.luck.weekly.filter(w => w.team === r.team && Math.abs(w.short_luck) >= 10).sort((a, b) => Math.abs(b.short_luck) - Math.abs(a.short_luck)).slice(0, 3)
-        .map(w => ({ label: `Wk ${w.week}: opp. missing ${f1(w.opp_missing)}, you ${f1(w.missing)}`, value: signed(w.short_luck, 0) }))]; } });
-  table(sh.chart, [{ label: "Week", k: "week" }, { label: "Team", render: r => name(r.team) }, { label: "Opponent missing", num: true, render: r => f1(r.opp_missing) }, { label: "From byes", num: true, render: r => f1(r.opp_missing_bye) }, { label: "You missing", num: true, render: r => f1(r.missing) }, { label: "Edge", num: true, render: r => signed(r.short_luck, 0) }],
-    data.luck.weekly.filter(r => (!state.hl || r.team === state.hl) && (r.opp_missing || r.missing)).map(r => ({ ...r, __team: r.team })), { title: state.hl ? `Show every game for ${name(state.hl)}` : "Show every game" });
+    tipRows: r => { const t = luckOf(r.team); return [{ label: "Opponents were missing (season)", value: f1(t.opp_missing) + " pts" },
+      ...data.luck.weekly.filter(w => w.team === r.team && w.opp_missing >= 10).sort((a, b) => b.opp_missing - a.opp_missing).slice(0, 3)
+        .map(w => ({ label: `Wk ${w.week}: opponent missing`, value: f1(w.opp_missing) + " pts" }))]; } });
+  table(sh.chart, [{ label: "Week", k: "week" }, { label: "Team", render: r => name(r.team) }, { label: "Opponent missing", num: true, render: r => f1(r.opp_missing) }, { label: "From byes", num: true, render: r => f1(r.opp_missing_bye) }, { label: "vs. average", num: true, render: r => signed(r.short_luck, 0) }],
+    data.luck.weekly.filter(r => (!state.hl || r.team === state.hl) && r.opp_missing).map(r => ({ ...r, __team: r.team })), { title: state.hl ? `Show every game for ${name(state.hl)}` : "Show every game" });
 
   // Single games
   const G = data.games;
@@ -748,7 +748,7 @@ function renderMethod() {
     ["Why ESPN's numbers differ", "ESPN runs its own simulation and doesn't publish how it works, so the two won't match exactly. Ours is built from the projected lineups and this league's points tiebreaker."],
     ["Power rankings", "Each ingredient is compared with the league average, weighted, and turned into a 0–100 rating where 50 is average. For recent scoring, each week counts half as much as one three weeks newer."],
     ["Injuries", "ESPN doesn't keep weekly injury reports, so a missed game means the player's NFL team played and he didn't. That also counts healthy scratches and suspensions. Players hurt during a game aren't counted."],
-    ["Byes and luck", "A starter-quality player whose NFL team had a bye is counted as missing, the same way as an injured one (his average minus his replacement's score). Byes don't count in the injury charts, but they do count in the shorthanded part of the luck ranking."],
+    ["Byes and luck", "A starter-quality player whose NFL team had a bye is counted as missing, the same way as an injured one (his average minus his replacement's score). Byes don't count in the injury charts, but they do count in the luck ranking when your opponent is the one missing players. Your own absences never count as luck."],
     ["Trades", "A player who moves straight from one team's roster to another's between weeks counts as traded."],
   ];
   for (const [h, p] of parts) m.append(el("h3", {}, h), el("p", {}, p));
