@@ -40,7 +40,7 @@ def main() -> None:
     history = []
     for w in range(1, lg.completed):
         wins, pts, rem = start(w)
-        res = sim.simulate(lg, ids, wins, pts, rem, sim.team_sampler(lg, ids, w, rng), rng)
+        res = sim.simulate(lg, ids, wins, pts, rem, sim.history_sampler(lg, ids, w, rng), rng)
         history.append({"week": w, "playoff": [r(x) for x in res["playoff"]], "champ": [r(x) for x in res["champ"]]})
 
     # Now: player-level model with best possible lineups + locked actuals for games already started

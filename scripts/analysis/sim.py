@@ -1,11 +1,11 @@
 """Monte Carlo season + playoff simulation.
 
-Two ways to draw a team's score for a game that hasn't happened:
-- team_sampler: from the team's scores so far (used to rebuild odds as of past weeks, when later
-  projections would leak information). Means are pulled toward the league average early in the season.
-- player_sampler: from the best possible lineup on the current roster, each player's ESPN projection plus
-  error sized by how far off projections have been this season for that position. Players whose NFL game
-  has already kicked off are locked in their actual slot with their actual points.
+A team's score in a game that hasn't happened comes from its best possible lineup by ESPN projection, each
+player's projection plus error sized by how far off projections have been this season for his position
+(projections beat past scores at predicting games in this league).
+- player_sampler: live odds, using each remaining week's own projections. Players whose NFL game has
+  kicked off are locked in their actual slot with their actual points.
+- history_sampler: odds as of a past week, using the next week's projections for all remaining weeks.
 Completed games are never simulated: their real results are the starting point.
 """
 import time
@@ -16,7 +16,6 @@ from .data import BENCH, IR, OUT_STATUSES, League
 from .lineup import optimal
 
 N_SIMS = 10_000
-SHRINK_GAMES = 3  # prior worth this many games at the league average
 
 
 def _bracket(n: int) -> list:
@@ -112,25 +111,6 @@ def simulate(lg: League, ids: list, wins0, pts0, remaining: list, sampler, rng) 
     return out
 
 
-def team_sampler(lg: League, ids: list, as_of: int, rng):
-    """Score sampler using only games through week `as_of`."""
-    g = lg.games[lg.games.week <= as_of]
-    league_mean = g.pts.mean()
-    by = g.groupby("team").pts
-    n = by.count().reindex(ids).fillna(0).to_numpy()
-    avg = by.mean().reindex(ids).fillna(league_mean).to_numpy()
-    resid = g.pts - g.groupby("team").pts.transform("mean")
-    sd = resid.std() * np.sqrt(len(g) / max(len(g) - len(ids), 1)) if as_of >= 3 else g.pts.std()
-    sd = max(float(sd), 15.0)
-    mean = (n * avg + SHRINK_GAMES * league_mean) / (n + SHRINK_GAMES)
-    # Uncertainty about each team's true mean, drawn once per simulated season
-    true_mean = rng.normal(mean, sd / np.sqrt(n + SHRINK_GAMES), (N_SIMS, len(ids)))
-
-    def sample(week):
-        return true_mean + rng.normal(0, sd, (N_SIMS, len(ids)))
-    return sample
-
-
 def team_week_projection(lg: League, roster: list, week: int, now_ms: float) -> tuple[float, float, list]:
     """Mean and sd of a team's score in `week` assuming the best possible lineup for open slots."""
     open_slots = dict(lg.slot_counts)
@@ -171,3 +151,32 @@ def player_sampler(lg: League, ids: list, rng, now_ms: float | None = None):
         mu, sd = params.get(week, params[last])
         return rng.normal(mu, sd, (N_SIMS, len(ids)))
     return sample, params
+
+
+def history_sampler(lg: League, ids: list, as_of: int, rng):
+    """Projection-based sampler as of the end of week `as_of`, for the odds-history chart.
+
+    Uses each team's best projected lineup for week as_of + 1 (ESPN's projections published right after
+    week as_of), applied to every remaining week, since later weeks' projections weren't known yet.
+    Same player-level error model as the live odds, so the whole history line is one method.
+    """
+    nxt = as_of + 1
+    played = lg.pw[(lg.pw.week <= as_of) & lg.pw.played].drop_duplicates(["pid", "week"])
+    avg = played.groupby("pid").actual.mean()
+    rows = lg.pw[lg.pw.week == nxt].copy()
+    # A player on bye next week has no projection; for the weeks after, count him at his average so far
+    on_bye = [(pt, nxt) not in lg.pro_game_times and pt != 0 for pt in rows.pro_team]
+    rows["value"] = np.where(rows.proj > 0, rows.proj, np.where(on_bye, rows.pid.map(avg).fillna(0), 0))
+    rows = rows[rows.value > 0]
+    mu, sd = [], []
+    for t in ids:
+        grp = rows[rows.team == t].to_dict("records")
+        lineup = optimal(grp, lg.slot_counts, "value")
+        mu.append(sum(p["value"] for _, p in lineup))
+        sd.append(max(1.0, float(np.sqrt(sum((lg.proj_error_sd.get(p["pos"], 7.0) * lg.proj_sd_scale) ** 2
+                                             for _, p in lineup)))))
+    mu, sd = np.array(mu), np.array(sd)
+
+    def sample(week):
+        return rng.normal(mu, sd, (N_SIMS, len(ids)))
+    return sample
