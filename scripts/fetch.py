@@ -58,11 +58,33 @@ def main() -> None:
     latest = league["status"].get("latestScoringPeriod", current)
     print(f"{league['settings']['name']}: {len(league['teams'])} teams, week {current}")
 
-    # Per-week rosters: lineup slots, player points, injury status for every week played.
+    # Per-week rosters: the lineup actually set that week, plus each player's actual and projected points.
     for week in range(1, latest + 1):
         data = get(s, ["mRoster", "mMatchup", "mMatchupScore"], scoringPeriodId=week)
         save(f"week_{week:02d}.json", data)
         print(f"  week {week} ok")
+
+    # Future weeks: current rosters with that week's projections (for simulating week 14 + playoffs).
+    final = league["status"]["finalScoringPeriod"]
+    for week in range(latest + 1, final + 1):
+        save(f"proj_{week:02d}.json", get(s, ["mRoster"], scoringPeriodId=week))
+    print(f"  projections for weeks {latest + 1}-{final} ok")
+
+    save("draft.json", get(s, ["mDraftDetail"]))
+
+    # Season stats for the top ~1000 players league-wide (draft-vs-reality needs dropped players too).
+    flt = {"players": {"limit": 1000, "sortPercOwned": {"sortAsc": False, "sortPriority": 1}}}
+    r = s.get(BASE, params={"view": "kona_player_info"},
+              headers={"X-Fantasy-Filter": json.dumps(flt)}, timeout=60)
+    r.raise_for_status()
+    save("players.json", r.json())
+
+    # NFL team schedules (bye weeks, which weeks each NFL team played).
+    r = s.get(f"https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/{SEASON}",
+              params={"view": "proTeamSchedules_wl"}, timeout=30)
+    r.raise_for_status()
+    save("pro_schedule.json", r.json())
+    print("  draft, players, NFL schedule ok")
 
 
 if __name__ == "__main__":
